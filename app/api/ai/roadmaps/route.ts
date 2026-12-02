@@ -52,7 +52,7 @@ export async function GET() {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
-  const [{ data, error }, { data: progressRows }] = await Promise.all([
+  const [{ data, error }, { data: progressRows, error: progressError }] = await Promise.all([
     supabase
       .from('learning_roadmaps')
       .select('*')
@@ -66,7 +66,7 @@ export async function GET() {
       .eq('completed', true),
   ]);
 
-  if (error) return NextResponse.json({ error: 'Could not load roadmaps.' }, { status: 500 });
+  if (error || progressError) return NextResponse.json({ error: 'Could not load roadmaps and progress.' }, { status: 500 });
   return NextResponse.json({ roadmaps: data ?? [], progress: progressRows ?? [] });
 }
 
@@ -90,16 +90,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Learner access required.' }, { status: 403 });
   }
 
-  const windowStart = new Date();
-  windowStart.setMinutes(0, 0, 0);
-  const { data: usage } = await supabase
-    .from('ai_usage')
-    .select('request_count')
-    .eq('user_id', user.id)
-    .eq('endpoint', 'roadmap')
-    .eq('window_start', windowStart.toISOString())
-    .maybeSingle();
-  if ((usage?.request_count ?? 0) >= 10) {
+  const { data: reserved, error: quotaError } = await supabase.rpc('reserve_ai_request', { p_endpoint: 'roadmap' });
+  if (quotaError) return NextResponse.json({ error: 'Could not check the generation limit.' }, { status: 503 });
+  if (!reserved) {
     return NextResponse.json({ error: 'Hourly roadmap generation limit reached. Please try again later.' }, { status: 429 });
   }
 
@@ -133,7 +126,7 @@ export async function POST(request: Request) {
         starting_level: roadmap.startingLevel,
         target_level: roadmap.targetLevel,
         estimated_duration: roadmap.overallEstimatedDuration,
-        roadmap_data: roadmap,
+        roadmap_data: { ...roadmap, availableHoursPerWeek: parsed.data.availableHoursPerWeek },
       })
       .select('*')
       .single();
@@ -142,12 +135,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The roadmap was generated but could not be saved.' }, { status: 500 });
     }
 
-    await supabase
-      .from('ai_usage')
-      .upsert(
-        { user_id: user.id, endpoint: 'roadmap', request_count: (usage?.request_count ?? 0) + 1, window_start: windowStart.toISOString(), updated_at: new Date().toISOString() },
-        { onConflict: 'user_id,endpoint,window_start' }
-      );
     return NextResponse.json({ roadmap: saved });
   } catch (error) {
     console.error('[roadmaps] generation failed:', error instanceof Error ? error.message : String(error));

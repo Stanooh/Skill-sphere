@@ -40,21 +40,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Learner access required.' }, { status: 403 });
   }
 
-  const windowStart = new Date();
-  windowStart.setMinutes(0, 0, 0);
-  const { data: usage } = await supabase
-    .from('ai_usage')
-    .select('request_count')
-    .eq('user_id', user.id)
-    .eq('endpoint', 'career-advisor')
-    .eq('window_start', windowStart.toISOString())
-    .maybeSingle();
-
-  if ((usage?.request_count ?? 0) >= 20) {
-    return NextResponse.json({ error: 'Hourly AI usage limit reached. Please try again later.' }, { status: 429 });
-  }
-
-  let conversationId = parsed.data.conversationId;
+  const conversationId = parsed.data.conversationId;
   if (conversationId) {
     const { data: owned } = await supabase
       .from('career_conversations')
@@ -63,28 +49,22 @@ export async function POST(request: Request) {
       .eq('user_id', user.id)
       .maybeSingle();
     if (!owned) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
-  } else {
-    const { data: created, error: createError } = await supabase
-      .from('career_conversations')
-      .insert({ user_id: user.id, title: 'Career conversation' })
-      .select('id')
-      .single();
-    if (createError || !created) {
-      return NextResponse.json({ error: 'Could not start a conversation.' }, { status: 500 });
-    }
-    conversationId = created.id;
   }
 
-  const [{ data: learnerProfile }, { data: messages }] = await Promise.all([
-    supabase.from('learner_profiles').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase
+  const [{ data: learnerProfile, error: profileError }, { data: messages, error: messagesError }] = await Promise.all([
+    supabase.from('learner_profiles').select('education,learning_goal,target_timeframe,available_hours_per_week,skill_ids,skill_levels').eq('user_id', user.id).maybeSingle(),
+    conversationId ? supabase
       .from('career_messages')
       .select('role,content')
       .eq('conversation_id', conversationId)
       .eq('user_id', user.id)
-      .order('created_at', { ascending: true })
-      .limit(16),
+      .order('created_at', { ascending: false }).order('role', { ascending: true })
+      .limit(16) : Promise.resolve({ data: [], error: null }),
   ]);
+  if (profileError || messagesError) return NextResponse.json({ error: 'Could not load your learner context.' }, { status: 500 });
+  const { data: reserved, error: quotaError } = await supabase.rpc('reserve_ai_request', { p_endpoint: 'career-advisor' });
+  if (quotaError) return NextResponse.json({ error: 'Could not check the generation limit.' }, { status: 503 });
+  if (!reserved) return NextResponse.json({ error: 'Hourly AI usage limit reached. Please try again later.' }, { status: 429 });
 
   const context = {
     name: user.user_metadata?.name ?? user.email,
@@ -106,7 +86,7 @@ export async function POST(request: Request) {
     'Adapt to the learner information supplied below. Distinguish estimates and suggestions.',
     'Return only JSON with keys content and includeRoadmapLink.',
     `Learner context: ${JSON.stringify(context)}`,
-    `Recent conversation: ${JSON.stringify(messages ?? [])}`,
+    `Recent conversation: ${JSON.stringify(messages?.reverse() ?? [])}`,
     `Learner question: ${parsed.data.message}`,
   ].join('\n');
 
@@ -123,22 +103,11 @@ export async function POST(request: Request) {
     }
     const response = responseSchema.parse(parseGeminiJson(text));
 
-    await supabase.from('career_messages').insert([
-      { conversation_id: conversationId, user_id: user.id, role: 'user', content: parsed.data.message },
-      { conversation_id: conversationId, user_id: user.id, role: 'assistant', content: response.content },
-    ]);
-    await supabase
-      .from('career_conversations')
-      .update({ updated_at: new Date().toISOString() })
-      .eq('id', conversationId);
-    await supabase
-      .from('ai_usage')
-      .upsert(
-        { user_id: user.id, endpoint: 'career-advisor', request_count: (usage?.request_count ?? 0) + 1, window_start: windowStart.toISOString(), updated_at: new Date().toISOString() },
-        { onConflict: 'user_id,endpoint,window_start' }
-      );
-
-    return NextResponse.json({ conversationId, ...response });
+    const { data: savedId, error: saveError } = await supabase.rpc('save_career_exchange', {
+      p_conversation_id: conversationId ?? null, p_question: parsed.data.message, p_answer: response.content,
+    });
+    if (saveError || !savedId) return NextResponse.json({ error: 'Could not save the conversation.' }, { status: 500 });
+    return NextResponse.json({ conversationId: savedId, ...response });
   } catch (error) {
     console.error('[career-advisor] generation failed:', error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: geminiErrorMessage(error) }, { status: 502 });

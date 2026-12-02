@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 
 export function PublicSkillsPage() {
   const [skillsWithCounts, setSkillsWithCounts] = useState<SkillWithMentorCount[]>([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
@@ -19,7 +20,7 @@ export function PublicSkillsPage() {
       if (!active) return;
       setSkillsWithCounts(data);
       setLoading(false);
-    });
+    }).catch(() => { if (active) { setFailed(true); setLoading(false); } });
     return () => {
       active = false;
     };
@@ -60,7 +61,7 @@ export function PublicSkillsPage() {
         ))}
       </div>
 
-      {loading ? (
+      {failed ? <p role="alert">Could not load skills. Please refresh.</p> : loading ? (
         <div className="py-16 text-center text-ink-400">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-brand mb-3" />
           <p className="text-sm">Loading skills directory & mentor counts...</p>

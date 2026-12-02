@@ -8,17 +8,17 @@ import { StatCard, EmptyState } from '@/components/ui';
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
 import { CalendarDays, ClipboardList, BookOpen, Users, ArrowRight, AlertCircle, Star } from 'lucide-react';
-import {
-  getSessionsForMentor,
-  getWorkshopsForMentor,
-} from '@/services/dataService';
+import { getSessionsForMentor } from '@/services/sessionService';
+import { getMentorWorkshops } from '@/services/workshopService';
 import { getMyMentorProfile } from '@/services/mentorProfileService';
 import { getMentorReviews, getMentorRatingSummary } from '@/services/mentorReviewService';
-import type { MentorProfile, MentorReview, MentorRatingSummary } from '@/types';
+import type { MentorProfile, MentorReview, MentorRatingSummary, Session, Workshop } from '@/types';
 
 export function MentorDashboard() {
   const { user } = useAuth();
-  const [refreshKey] = useState(0);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [profile, setProfile] = useState<MentorProfile | null>(null);
   const [reviews, setReviews] = useState<MentorReview[]>([]);
   const [ratingSummary, setRatingSummary] = useState<MentorRatingSummary | null>(null);
@@ -27,17 +27,21 @@ export function MentorDashboard() {
     if (!user) return;
     let active = true;
     const load = async () => {
-      const [prof, revs, summary] = await Promise.all([
+      const [prof, revs, summary, bookings, events] = await Promise.all([
         getMyMentorProfile(user.id),
         getMentorReviews(user.id),
         getMentorRatingSummary(user.id),
+        getSessionsForMentor(user.id), getMentorWorkshops(user.id),
       ]);
       if (!active) return;
+      setSessions(bookings);
+      setWorkshops(events);
+      setState('ready');
       setProfile(prof);
       setReviews(revs);
       setRatingSummary(summary);
     };
-    void load();
+    void load().catch(() => { if (active) setState('error'); });
     return () => {
       active = false;
     };
@@ -46,13 +50,13 @@ export function MentorDashboard() {
   if (!user) return null;
 
   const profileReady = profile?.profileComplete === true;
-  const sessions = getSessionsForMentor(user.id);
+
   const pendingRequests = sessions.filter((s) => s.status === 'pending');
   const acceptedSessions = sessions.filter((s) => s.status === 'accepted');
-  const workshops = getWorkshopsForMentor(user.id);
+  if (state !== 'ready') return <DashboardLayout><p role="status">{state === 'loading' ? 'Loading dashboard…' : 'Could not load your dashboard. Please refresh.'}</p></DashboardLayout>;
 
   return (
-    <DashboardLayout key={refreshKey}>
+    <DashboardLayout>
       <PageHeader title={`Welcome back, ${user.name.split(' ')[0]}`} description="Manage your mentorship requests, sessions, and workshops." />
 
       {!profileReady && (
@@ -176,7 +180,7 @@ export function MentorDashboard() {
                 <h3 className="font-semibold text-ink mb-1">{w.title}</h3>
                 <p className="text-sm text-ink-400 mb-3">{new Date(w.date).toLocaleDateString()}</p>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-ink-400">{w.registeredLearnerIds.length}/{w.capacity} registered</span>
+                  <span className="text-ink-400">{w.registeredCount}/{w.capacity} registered</span>
                   <span className="text-ink-400">{w.durationMinutes} min</span>
                 </div>
               </div>

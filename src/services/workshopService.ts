@@ -1,7 +1,9 @@
 import { createClient } from '@/lib/supabase/client';
 import type { Workshop, WorkshopStatus } from '@/types';
 
-export type WorkshopInput = Omit<Workshop, 'id' | 'mentorId' | 'registeredLearnerIds' | 'status'>;
+export type WorkshopInput = Omit<Workshop, 'id' | 'mentorId' | 'registeredLearnerIds' | 'registeredCount' | 'status'>;
+
+const workshopFields = 'id,mentor_id,skill_id,title,description,date,start_time,end_time,duration_minutes,capacity,status,cover_image,format,registered_count,location,learning_objectives,prerequisites,skills(name)';
 
 type DbWorkshop = {
   id: string;
@@ -16,9 +18,12 @@ type DbWorkshop = {
   capacity: number;
   status: WorkshopStatus;
   cover_image: string | null;
-  format: 'online' | 'in_person' | undefined;
-  meeting_link: string | null;
-  workshop_registrations?: Array<{ learner_id: string }>;
+  format: string | null;
+  registered_count: number;
+  location: string | null;
+  learning_objectives: string[];
+  prerequisites: string | null;
+  skills?: { name: string } | { name: string }[] | null;
 };
 
 type MentorMeta = {
@@ -27,8 +32,7 @@ type MentorMeta = {
   title?: string;
 };
 
-function mapWorkshop(row: DbWorkshop, mentorMap?: Map<string, MentorMeta>): Workshop {
-  const regIds = (row.workshop_registrations ?? []).map((r) => r.learner_id);
+function mapWorkshop(row: DbWorkshop, mentorMap?: Map<string, MentorMeta>, registeredLearnerId?: string, meetingLink?: string): Workshop {
   const mentor = mentorMap?.get(row.mentor_id);
   return {
     id: row.id,
@@ -44,23 +48,36 @@ function mapWorkshop(row: DbWorkshop, mentorMap?: Map<string, MentorMeta>): Work
     endTime: row.end_time ?? undefined,
     durationMinutes: row.duration_minutes,
     capacity: row.capacity,
-    registeredLearnerIds: regIds,
+    registeredLearnerIds: registeredLearnerId ? [registeredLearnerId] : [],
+    registeredCount: row.registered_count,
+    skillName: Array.isArray(row.skills) ? row.skills[0]?.name : row.skills?.name,
+    location: row.location ?? undefined,
+    learningObjectives: row.learning_objectives,
+    prerequisites: row.prerequisites ?? undefined,
     status: row.status,
     coverImage: row.cover_image ?? undefined,
-    format: row.format ?? 'online',
-    meetingLink: row.meeting_link ?? undefined,
+    format: row.format === 'in_person' ? 'in_person' : 'online',
+    meetingLink,
   };
 }
 
-async function enrichWorkshops(rows: DbWorkshop[]): Promise<Workshop[]> {
+async function enrichWorkshops(rows: DbWorkshop[], learnerId?: string, includeJoinLinks = Boolean(learnerId)): Promise<Workshop[]> {
   if (rows.length === 0) return [];
   const mentorIds = Array.from(new Set(rows.map((r) => r.mentor_id)));
   const supabase = createClient();
 
-  const [{ data: profiles }, { data: mentorProfiles }] = await Promise.all([
+  const workshopIds = rows.map((row) => row.id);
+  const [{ data: profiles, error: identityError }, { data: mentorProfiles, error: mentorError }, registrations, links] = await Promise.all([
     supabase.from('profiles').select('id, full_name, avatar_url').in('id', mentorIds),
     supabase.from('mentor_profiles').select('user_id, professional_title, avatar_url').in('user_id', mentorIds),
+    learnerId ? supabase.from('workshop_registrations').select('workshop_id').eq('learner_id', learnerId)
+      .in('workshop_id', workshopIds) : Promise.resolve({ data: [], error: null }),
+    includeJoinLinks ? supabase.rpc('workshop_join_links', { p_workshop_ids: workshopIds }) : Promise.resolve({ data: [], error: null }),
   ]);
+  const error = identityError ?? mentorError ?? registrations.error ?? links.error;
+  if (error) throw new Error(error.message);
+  const joined = new Set((registrations.data ?? []).map((r) => r.workshop_id));
+  const joinLinks = new Map<string, string>((links.data ?? []).map((link: { workshop_id: string; meeting_link: string }) => [link.workshop_id, link.meeting_link]));
 
   const titleById = new Map<string, { title?: string; avatar?: string }>();
   for (const mp of (mentorProfiles ?? []) as Array<{ user_id: string; professional_title: string | null; avatar_url: string | null }>) {
@@ -80,77 +97,75 @@ async function enrichWorkshops(rows: DbWorkshop[]): Promise<Workshop[]> {
     });
   }
 
-  return rows.map((row) => mapWorkshop(row, mentorMap));
+  return rows.map((row) => mapWorkshop(row, mentorMap, joined.has(row.id) ? learnerId : undefined, joinLinks.get(row.id)));
 }
 
 export async function getMentorWorkshops(mentorId: string): Promise<Workshop[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('workshops')
-    .select('*, workshop_registrations(learner_id)')
+    .select(workshopFields)
     .eq('mentor_id', mentorId)
     .order('created_at', { ascending: false });
 
   if (error) {
-    console.error('[workshopService] getMentorWorkshops failed', error);
-    return [];
+    throw new Error(error.message);
   }
-  return enrichWorkshops(data as DbWorkshop[]);
+  return enrichWorkshops(data, undefined, true);
 }
 
-export async function getLearnerWorkshops(): Promise<Workshop[]> {
+export async function getLearnerWorkshops(learnerId?: string): Promise<Workshop[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('workshops')
-    .select('*, workshop_registrations(learner_id)')
+    .select(workshopFields)
     .in('status', ['published', 'completed'])
     .order('date', { ascending: true });
 
   if (error) {
-    console.error('[workshopService] getLearnerWorkshops failed', error);
-    return [];
+    throw new Error(error.message);
   }
-  return enrichWorkshops(data as DbWorkshop[]);
+  return enrichWorkshops(data, learnerId);
 }
 
 export async function getAllWorkshops(): Promise<Workshop[]> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('workshops')
-    .select('*, workshop_registrations(learner_id)')
+    .select(workshopFields)
     .order('created_at', { ascending: false });
 
   if (error) {
-    console.error('[workshopService] getAllWorkshops failed', error);
-    return [];
+    throw new Error(error.message);
   }
-  return enrichWorkshops(data as DbWorkshop[]);
+  return enrichWorkshops(data);
 }
 
-export async function getWorkshopById(workshopId: string): Promise<Workshop | null> {
+export async function getWorkshopById(workshopId: string, learnerId?: string): Promise<Workshop | null> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('workshops')
-    .select('*, workshop_registrations(learner_id)')
+    .select(workshopFields)
     .eq('id', workshopId)
     .maybeSingle();
 
-  if (error || !data) {
+  if (error) throw new Error(error.message);
+  if (!data) {
     return null;
   }
-  const enriched = await enrichWorkshops([data as DbWorkshop]);
+  const enriched = await enrichWorkshops([data], learnerId);
   return enriched[0] ?? null;
 }
 
 export async function saveMentorWorkshop(
   mentorId: string,
   input: WorkshopInput,
-  workshopId?: string
+  workshopId?: string,
+  publish = false
 ): Promise<Workshop> {
   const supabase = createClient();
 
   const payload = {
-    mentor_id: mentorId,
     title: input.title,
     description: input.description,
     skill_id: input.skillId || null,
@@ -158,40 +173,47 @@ export async function saveMentorWorkshop(
     start_time: input.startTime || null,
     end_time: input.endTime || null,
     duration_minutes: input.durationMinutes || 60,
-    capacity: input.capacity || 10,
+    capacity: input.capacity,
     cover_image: input.coverImage || null,
     format: input.format || 'online',
     meeting_link: input.meetingLink || null,
+    location: input.location || null,
+    learning_objectives: input.learningObjectives ?? [],
+    prerequisites: input.prerequisites || null,
     updated_at: new Date().toISOString(),
   };
 
   if (workshopId) {
     const { data, error } = await supabase
       .from('workshops')
-      .update(payload)
+      .update(publish ? { ...payload, status: 'published' } : payload)
       .eq('id', workshopId)
       .eq('mentor_id', mentorId)
-      .select('*, workshop_registrations(learner_id)')
+      .select(workshopFields)
       .single();
 
+    if (error?.code === '23514' && error.message.includes('workshops_registered_capacity')) {
+      throw new Error('Capacity must cover all existing registrations. Increase the capacity and save again.');
+    }
     if (error || !data) {
       throw new Error(error?.message || 'Failed to update workshop.');
     }
-    return mapWorkshop(data as DbWorkshop);
+    return mapWorkshop(data, undefined, undefined, input.meetingLink);
   } else {
     const { data, error } = await supabase
       .from('workshops')
       .insert({
+        mentor_id: mentorId,
         ...payload,
-        status: 'draft',
+        status: publish ? 'published' : 'draft',
       })
-      .select('*, workshop_registrations(learner_id)')
+      .select(workshopFields)
       .single();
 
     if (error || !data) {
       throw new Error(error?.message || 'Failed to create workshop. Only approved mentors can create workshops.');
     }
-    return mapWorkshop(data as DbWorkshop);
+    return mapWorkshop(data, undefined, undefined, input.meetingLink);
   }
 }
 
@@ -206,13 +228,14 @@ export async function setMentorWorkshopStatus(
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', workshopId)
     .eq('mentor_id', mentorId)
-    .select('*, workshop_registrations(learner_id)')
+    .select(workshopFields)
     .single();
 
   if (error || !data) {
     throw new Error(error?.message || 'Failed to update workshop status.');
   }
-  return mapWorkshop(data as DbWorkshop);
+  const [workshop] = await enrichWorkshops([data], undefined, true);
+  return workshop;
 }
 
 export async function removeMentorWorkshop(mentorId: string, workshopId: string): Promise<void> {
@@ -221,7 +244,9 @@ export async function removeMentorWorkshop(mentorId: string, workshopId: string)
     .from('workshops')
     .delete()
     .eq('id', workshopId)
-    .eq('mentor_id', mentorId);
+    .eq('mentor_id', mentorId)
+    .select('id')
+    .single();
 
   if (error) {
     throw new Error(error.message || 'Failed to delete workshop.');
@@ -229,42 +254,27 @@ export async function removeMentorWorkshop(mentorId: string, workshopId: string)
 }
 
 export async function registerLearnerForWorkshop(
-  learnerId: string,
   workshopId: string
-): Promise<Workshop> {
+): Promise<void> {
   const supabase = createClient();
-  const { error: regError } = await supabase
-    .from('workshop_registrations')
-    .insert({
-      workshop_id: workshopId,
-      learner_id: learnerId,
-    });
-
-  if (regError && !regError.message.includes('duplicate key')) {
-    throw new Error(regError.message || 'Could not register for this workshop.');
-  }
-
-  const updated = await getWorkshopById(workshopId);
-  if (!updated) throw new Error('Workshop not found.');
-  return updated;
+  const { error } = await supabase.rpc('register_for_workshop', { p_workshop_id: workshopId });
+  if (error) throw new Error(error.message);
 }
 
 export async function leaveLearnerWorkshop(
   learnerId: string,
   workshopId: string
-): Promise<Workshop> {
+): Promise<void> {
   const supabase = createClient();
   const { error: delError } = await supabase
     .from('workshop_registrations')
     .delete()
     .eq('workshop_id', workshopId)
-    .eq('learner_id', learnerId);
+    .eq('learner_id', learnerId)
+    .select('id')
+    .single();
 
   if (delError) {
     throw new Error(delError.message || 'Could not leave this workshop.');
   }
-
-  const updated = await getWorkshopById(workshopId);
-  if (!updated) throw new Error('Workshop not found.');
-  return updated;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -19,24 +19,20 @@ import {
   Building,
 } from 'lucide-react';
 import type { SkillLevel, RecommendationApprovalStatus, StudentRecommendation, EmployerContactRequest } from '@/types';
-import {
-  getLearnerProfile,
-  updateLearnerProfile,
-  getSkills,
-  getUserById,
-} from '@/services/dataService';
+import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
+import { fetchProfileIdentities } from '@/services/dataService';
 import { uploadUserAvatar, removeUserAvatar } from '@/services/avatarService';
 import { ProfilePictureUpload } from '@/components/profile/ProfilePictureUpload';
 import {
-  getRecommendationsForStudent,
+  fetchRecommendationsForStudent,
   updateStudentApproval,
 } from '@/services/recommendationService';
 import {
+  closeContactRequest,
   getEmployerContactRequestsForLearner,
   replyToContactRequest,
-  updateContactRequestStatus,
 } from '@/services/contactRequestService';
-import { deleteLearnerAccount } from '@/services/accountService';
+import { deleteOwnAccount } from '@/services/accountService';
 import { DeleteAccountDialog } from '@/components/account/DeleteAccountDialog';
 import { createClient } from '@/lib/supabase/client';
 
@@ -53,37 +49,44 @@ export function LearnerProfilePage() {
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
+  const replyAttempts = useRef(new Map<string, { text: string; operationId: string }>());
 
-  const profile = user ? getLearnerProfile(user.id) : undefined;
-  const skills = getSkills();
+  const [identities, setIdentities] = useState(new Map<string, { name: string; avatar?: string }>());
+  const skills = useSkillCatalogue();
 
-  const [bio, setBio] = useState(profile?.bio ?? '');
-  const [location, setLocation] = useState(profile?.location ?? '');
-  const [education, setEducation] = useState(profile?.education ?? '');
-  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>(profile?.skillIds ?? []);
-  const [skillLevels, setSkillLevels] = useState<Record<string, SkillLevel>>(profile?.skillLevels ?? {});
-  const [learningGoal, setLearningGoal] = useState(profile?.learningGoal ?? '');
-  const [targetTimeframe, setTargetTimeframe] = useState(profile?.targetTimeframe ?? '');
-  const [availableHours, setAvailableHours] = useState(profile?.availableHoursPerWeek ?? 0);
+  const [bio, setBio] = useState('');
+  const [location, setLocation] = useState('');
+  const [education, setEducation] = useState('');
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
+  const [skillLevels, setSkillLevels] = useState<Record<string, SkillLevel>>({});
+  const [learningGoal, setLearningGoal] = useState('');
+  const [targetTimeframe, setTargetTimeframe] = useState('');
+  const [availableHours, setAvailableHours] = useState(0);
   const [employerVisibility, setEmployerVisibility] = useState<boolean>(
-    profile?.employerVisibility ?? false
+    false
   );
 
   const [recommendations, setRecommendations] = useState<StudentRecommendation[]>([]);
   const [contactRequests, setContactRequests] = useState<EmployerContactRequest[]>([]);
+  const [profileState, setProfileState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [savingVisibility, setSavingVisibility] = useState(false);
+  const [savingRecommendationDecision, setSavingRecommendationDecision] = useState(false);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
     const load = async () => {
       const supabase = createClient();
-      const [{ data: lpData }, recs, reqs] = await Promise.all([
+      const [{ data: lpData, error: profileError }, recs, reqs] = await Promise.all([
         supabase.from('learner_profiles').select('*').eq('user_id', user.id).maybeSingle(),
-        getRecommendationsForStudent(user.id),
+        fetchRecommendationsForStudent(user.id),
         getEmployerContactRequestsForLearner(user.id),
       ]);
 
+      if (profileError) throw new Error(profileError.message);
+      const names = await fetchProfileIdentities(recs.map((r) => r.mentorId));
       if (!active) return;
+      setIdentities(names);
 
       if (lpData) {
         if (lpData.bio) setBio(lpData.bio);
@@ -99,29 +102,21 @@ export function LearnerProfilePage() {
 
       setRecommendations(recs);
       setContactRequests(reqs);
+      setProfileState('ready');
     };
 
-    void load();
+    void load().catch(() => { if (active) setProfileState('error'); });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, show]);
 
   if (!user) return null;
+  if (profileState !== 'ready') return <DashboardLayout><p role="status">
+    {profileState === 'loading' ? 'Loading profile…' : 'Could not load your profile. Please refresh to try again.'}
+  </p></DashboardLayout>;
 
   const handleSave = async () => {
-    updateLearnerProfile(user.id, {
-      bio,
-      location,
-      education,
-      skillIds: selectedSkillIds,
-      skillLevels,
-      learningGoal,
-      targetTimeframe,
-      availableHoursPerWeek: availableHours,
-      profileComplete: true,
-      employerVisibility,
-    });
     const supabase = createClient();
     const { error } = await supabase
       .from('learner_profiles')
@@ -136,11 +131,10 @@ export function LearnerProfilePage() {
         skill_ids: selectedSkillIds,
         skill_levels: skillLevels,
         profile_complete: true,
-        employer_visibility: employerVisibility,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' });
     if (error) {
-      show('Your local profile saved, but Supabase could not save the AI profile context.', 'error');
+      show('Could not save your learner profile.', 'error');
       return;
     }
     setSaved(true);
@@ -149,19 +143,17 @@ export function LearnerProfilePage() {
   };
 
   const handleToggleVisibility = async () => {
+    if (savingVisibility) return;
+    setSavingVisibility(true);
     const nextVal = !employerVisibility;
+    const { error } = await createClient().from('learner_profiles')
+      .upsert({ user_id: user.id, employer_visibility: nextVal }, { onConflict: 'user_id' }).select('user_id').single();
+    setSavingVisibility(false);
+    if (error) { show('Could not update profile visibility. Save your profile first.', 'error'); return; }
     setEmployerVisibility(nextVal);
-    updateLearnerProfile(user.id, {
-      employerVisibility: nextVal,
-    });
-    const supabase = createClient();
-    await supabase
-      .from('learner_profiles')
-      .update({ employer_visibility: nextVal, updated_at: new Date().toISOString() })
-      .eq('user_id', user.id);
     show(
       nextVal
-        ? 'Your profile is now publicly visible to employers on the Find Talent page.'
+        ? 'Public visibility enabled. A completed profile and an accepted recommendation are required for listing.'
         : 'Your profile has been made private and removed from employer search.',
       'info'
     );
@@ -169,21 +161,32 @@ export function LearnerProfilePage() {
 
   const handleRecommendationDecision = async (
     recId: string,
-    status: RecommendationApprovalStatus
+    status: Exclude<RecommendationApprovalStatus, 'pending'>
   ) => {
-    await updateStudentApproval(recId, user.id, status);
-    const recs = getRecommendationsForStudent(user.id);
-    setRecommendations(recs);
-    show(
-      status === 'accepted'
-        ? 'Recommendation accepted. It is now displayed on your public profile.'
-        : 'Recommendation declined and hidden from public display.',
-      'success'
-    );
+    const rec = recommendations.find((item) => item.id === recId);
+    if (!rec || savingRecommendationDecision) return;
+    setSavingRecommendationDecision(true);
+    try {
+      const saved = await updateStudentApproval(recId, status, rec.updatedAt);
+      if (!saved) {
+        const current = await fetchRecommendationsForStudent(user.id);
+        const names = await fetchProfileIdentities(current.map((item) => item.mentorId));
+        setIdentities(names);
+        setRecommendations(current);
+        show('This recommendation changed. Review the current recommendations before deciding.', 'info');
+        return;
+      }
+      setRecommendations((items) => items.map((item) => item.id === saved.id ? saved : item));
+      show(status === 'accepted' ? 'Recommendation accepted.' : 'Recommendation declined.', 'success');
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Could not record your decision.', 'error');
+    } finally {
+      setSavingRecommendationDecision(false);
+    }
   };
 
   const handleDeleteAccount = async () => {
-    await deleteLearnerAccount(user.id);
+    await deleteOwnAccount();
     await logout();
     router.push('/');
   };
@@ -451,6 +454,7 @@ export function LearnerProfilePage() {
             <button
               type="button"
               onClick={handleToggleVisibility}
+              disabled={savingVisibility}
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                 employerVisibility ? 'bg-brand' : 'bg-ink-200'
               }`}
@@ -470,8 +474,7 @@ export function LearnerProfilePage() {
               <>
                 <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
-                  Your profile is actively visible at <strong>/talent</strong>. Employers can review
-                  your skills and send contact requests.
+                  Your completed profile can appear at <strong>/talent</strong> when you accept a recommendation from an approved mentor.
                 </span>
               </>
             ) : (
@@ -486,7 +489,7 @@ export function LearnerProfilePage() {
         </div>
 
         {/* Mentor Recommendations Section */}
-        <div className="card p-6 space-y-4 border border-ink-200">
+        <div id="recommendations" className="card p-6 space-y-4 border border-ink-200">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold text-ink">Mentor Recommendations</h3>
@@ -508,7 +511,7 @@ export function LearnerProfilePage() {
           ) : (
             <div className="space-y-4">
               {recommendations.map((rec) => {
-                const mentor = getUserById(rec.mentorId);
+                const mentor = identities.get(rec.mentorId);
                 const isAccepted = rec.studentApprovalStatus === 'accepted';
                 const isDeclined = rec.studentApprovalStatus === 'declined';
                 return (
@@ -567,11 +570,27 @@ export function LearnerProfilePage() {
                         ))}
                       </div>
                     )}
+                    {rec.careerAreas.length > 0 && (
+                      <p className="text-xs text-ink-400">Career areas · {rec.careerAreas.join(', ')}</p>
+                    )}
+                    {rec.technicalSkills.length > 0 && (
+                      <p className="text-xs text-ink-400">Technical skills · {rec.technicalSkills.join(', ')}</p>
+                    )}
+                    {rec.communicationAssessment && (
+                      <p className="text-sm text-ink-400"><strong>Communication</strong> {rec.communicationAssessment}</p>
+                    )}
+                    {rec.problemSolvingAssessment && (
+                      <p className="text-sm text-ink-400"><strong>Problem solving</strong> {rec.problemSolvingAssessment}</p>
+                    )}
+                    {rec.achievements.length > 0 && (
+                      <p className="text-xs text-ink-400">Achievements · {rec.achievements.join(', ')}</p>
+                    )}
 
                     <div className="flex flex-wrap gap-2 pt-2 border-t border-ink-200">
                       {!isAccepted ? (
                         <Button
                           size="sm"
+                          disabled={savingRecommendationDecision}
                           onClick={() => handleRecommendationDecision(rec.id, 'accepted')}
                         >
                           Accept for Public Display
@@ -580,6 +599,7 @@ export function LearnerProfilePage() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          disabled={savingRecommendationDecision}
                           onClick={() => handleRecommendationDecision(rec.id, 'declined')}
                         >
                           Withdraw Public Permission
@@ -589,6 +609,7 @@ export function LearnerProfilePage() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          disabled={savingRecommendationDecision}
                           onClick={() => handleRecommendationDecision(rec.id, 'declined')}
                         >
                           Decline
@@ -654,24 +675,28 @@ export function LearnerProfilePage() {
                         value={replyDraft}
                         onChange={(e) => setReplyDraft(e.target.value)}
                         disabled={sendingReply}
+                        maxLength={5000}
                       />
+                      {!req.senderUserId && <p className="text-xs text-ink-400">Use the sender’s email address to contact a guest.</p>}
                       <div className="flex flex-wrap gap-2">
                         <Button
                           size="sm"
                           disabled={sendingReply || !replyDraft.trim()}
                           onClick={async () => {
+                            const text = replyDraft.trim();
+                            const previousAttempt = replyAttempts.current.get(req.id);
+                            const attempt = previousAttempt?.text === text
+                              ? previousAttempt
+                              : { text, operationId: crypto.randomUUID() };
+                            replyAttempts.current.set(req.id, attempt);
                             setSendingReply(true);
                             try {
-                              const updated = await replyToContactRequest({
-                                requestId: req.id,
-                                learnerId: user.id,
-                                replyMessage: replyDraft,
-                                senderUserId: req.senderUserId,
-                              });
+                              const updated = await replyToContactRequest(req.id, text, attempt.operationId);
+                              replyAttempts.current.delete(req.id);
                               setContactRequests((prev) => prev.map((item) => (item.id === req.id ? updated : item)));
                               setReplyingToId(null);
                               setReplyDraft('');
-                              show('Reply sent!', 'success');
+                              show(updated.conversationId ? 'Reply sent.' : 'Reply saved.', 'success');
                             } catch (err) {
                               show(err instanceof Error ? err.message : 'Failed to send reply.', 'error');
                             } finally {
@@ -679,7 +704,7 @@ export function LearnerProfilePage() {
                             }
                           }}
                         >
-                          {sendingReply ? 'Sending...' : 'Send Reply'}
+                          {sendingReply ? 'Saving…' : req.senderUserId ? 'Send Reply' : 'Save Reply'}
                         </Button>
                         <Button
                           size="sm"
@@ -708,7 +733,7 @@ export function LearnerProfilePage() {
                         </Button>
                       )}
                       <a
-                        href={`mailto:${req.employerEmail}?subject=${encodeURIComponent(`Re: ${req.companyName} Opportunity via SkillSphere`)}`}
+                        href={`mailto:${encodeURIComponent(req.employerEmail)}?subject=${encodeURIComponent(`Re: ${req.companyName} Opportunity via SkillSphere`)}`}
                         className="inline-flex items-center px-3 py-1.5 rounded-lg border border-ink-200 text-xs font-medium text-ink-500 hover:text-ink hover:border-ink-300"
                       >
                         Email {req.employerName.split(' ')[0]}
@@ -719,7 +744,7 @@ export function LearnerProfilePage() {
                           variant="ghost"
                           onClick={async () => {
                             try {
-                              const updated = await updateContactRequestStatus(req.id, 'closed');
+                              const updated = await closeContactRequest(req.id);
                               setContactRequests((prev) => prev.map((item) => (item.id === req.id ? updated : item)));
                               show('Inquiry marked closed.', 'info');
                             } catch (err) {

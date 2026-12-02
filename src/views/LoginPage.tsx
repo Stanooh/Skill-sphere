@@ -20,10 +20,7 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(() => {
-    const errParam = searchParams.get('error');
-    return errParam ? decodeURIComponent(errParam) : '';
-  });
+  const [error, setError] = useState(() => searchParams.get('error') || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Check URL params for verification message

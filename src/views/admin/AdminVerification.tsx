@@ -7,7 +7,7 @@ import { useToast } from '@/context/ToastContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import type { MentorApplicationWithDetails } from '@/types';
+import type { MentorApplicationWithDetails, MentorProfile } from '@/types';
 import {
   adminListApplications,
   adminApproveMentor,
@@ -17,7 +17,7 @@ import {
   adminSuspendMentor,
   adminReviewSkill,
 } from '@/services/mentorVerificationService';
-import { getMentorProfile } from '@/services/dataService';
+import { getMyMentorProfile } from '@/services/mentorProfileService';
 import { GraduationCap, Award, Briefcase } from 'lucide-react';
 
 export function AdminVerificationPage() {
@@ -59,6 +59,14 @@ export function AdminVerificationPage() {
   }), [applications, query, statusFilter]);
 
   const selected = applications.find((a) => a.id === selectedId) ?? filtered[0];
+
+  const selectedUserId = selected?.userId;
+  const [mentorProfile, setMentorProfile] = useState<MentorProfile | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (selectedUserId) getMyMentorProfile(selectedUserId).then((profile) => { if (active) setMentorProfile(profile); });
+    return () => { active = false; };
+  }, [selectedUserId]);
 
   if (!user) return null;
 
@@ -253,7 +261,7 @@ export function AdminVerificationPage() {
 
                 {/* Mentor profile details */}
                 {(() => {
-                  const mp = getMentorProfile(selected.userId);
+                  const mp = mentorProfile?.userId === selected.userId ? mentorProfile : null;
                   if (!mp) return null;
                   return (
                     <div className="mt-5 rounded-xl border border-ink-200 p-4">

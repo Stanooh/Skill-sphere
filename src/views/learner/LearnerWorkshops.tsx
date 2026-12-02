@@ -16,12 +16,18 @@ export function LearnerWorkshopsPage() {
   const [tab, setTab] = useState('upcoming');
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   const loadWorkshops = useCallback(async () => {
-    const list = await getLearnerWorkshops();
-    setWorkshops(list);
-    setLoading(false);
-  }, []);
+    if (!user) return;
+    try {
+      setWorkshops(await getLearnerWorkshops(user.id));
+      setLoadError(null);
+    }
+    catch (error) { setLoadError(error instanceof Error ? error.message : 'Could not load workshops.'); }
+    finally { setLoading(false); }
+  }, [user]);
 
   useEffect(() => {
     let active = true;
@@ -43,17 +49,21 @@ export function LearnerWorkshopsPage() {
   const displayed = tab === 'upcoming' ? upcoming : tab === 'registered' ? registered : completed;
 
   const handleRegisterToggle = async (workshopId: string) => {
+    if (pendingId) return;
+    setPendingId(workshopId);
     try {
       if (workshops.find((w) => w.id === workshopId)?.registeredLearnerIds.includes(user.id)) {
         await leaveLearnerWorkshop(user.id, workshopId);
         show('Unregistered from workshop.', 'info');
       } else {
-        await registerLearnerForWorkshop(user.id, workshopId);
+        await registerLearnerForWorkshop(workshopId);
         show('Registered for workshop!', 'success');
       }
-      await loadWorkshops();
     } catch (err) {
       show(err instanceof Error ? err.message : 'Could not update your registration.', 'error');
+    } finally {
+      await loadWorkshops();
+      setPendingId(null);
     }
   };
 
@@ -74,6 +84,8 @@ export function LearnerWorkshopsPage() {
 
       {loading ? (
         <div className="card p-12 text-center text-sm text-ink-300">Loading workshops...</div>
+      ) : loadError ? (
+        <div className="card p-6" role="alert">{loadError} <button className="btn-secondary" onClick={loadWorkshops}>Retry</button></div>
       ) : displayed.length === 0 ? (
         <div className="card">
           <EmptyState
@@ -90,6 +102,7 @@ export function LearnerWorkshopsPage() {
               workshop={w}
               isRegistered={w.registeredLearnerIds.includes(user.id)}
               onRegisterToggle={() => handleRegisterToggle(w.id)}
+              registrationPending={pendingId !== null}
             />
           ))}
         </div>

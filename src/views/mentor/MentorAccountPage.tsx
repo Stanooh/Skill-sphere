@@ -7,7 +7,7 @@ import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { checkMentorAccess } from '@/services/mentorVerificationService';
-import { deleteMentorAccount } from '@/services/accountService';
+import { deleteOwnAccount } from '@/services/accountService';
 import { DeleteAccountDialog } from '@/components/account/DeleteAccountDialog';
 import { Trash2 } from 'lucide-react';
 import type { MentorApplicationStatus } from '@/types';
@@ -51,7 +51,7 @@ export function MentorAccountPage() {
   ];
 
   const handleDeleteAccount = async () => {
-    await deleteMentorAccount(user.id);
+    await deleteOwnAccount();
     await logout();
     router.push('/');
   };

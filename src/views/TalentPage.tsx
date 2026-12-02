@@ -19,11 +19,9 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import {
   searchTalentWithOptions,
-  getTalentSkills,
   fetchTalentProfiles,
   createEmployerContactRequest,
 } from '@/services/talentService';
-import { getAcceptedRecommendationsForStudent } from '@/services/recommendationService';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import type { TalentProfile, SkillLevel } from '@/types';
@@ -63,28 +61,21 @@ export function TalentPage() {
   const [companyName, setCompanyName] = useState('');
   const [reason, setReason] = useState('Employment opportunity');
   const [message, setMessage] = useState('');
-  const [, setDataLoaded] = useState(false);
+  const [talent, setTalent] = useState<TalentProfile[]>([]);
+  const [listingState, setListingState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
     let active = true;
-    void fetchTalentProfiles().then(() => {
-      if (active) setDataLoaded(true);
-    });
-    return () => {
-      active = false;
-    };
+    fetchTalentProfiles().then((rows) => {
+      if (active) { setTalent(rows); setListingState('ready'); }
+    }).catch(() => { if (active) setListingState('error'); });
+    return () => { active = false; };
   }, []);
 
-  const skills = useMemo(() => getTalentSkills(), []);
-
-  const results = useMemo(() => {
-    return searchTalentWithOptions({
-      query: query || undefined,
-      skillId: selectedSkill || undefined,
-      careerArea: selectedCareerArea !== 'All Career Areas' ? selectedCareerArea : undefined,
-      sortBy,
-    });
-  }, [query, selectedSkill, selectedCareerArea, sortBy]);
+  const skills = useMemo(() => [...new Map(talent.flatMap((t) => t.skills).map((s) => [s.id, s])).values()], [talent]);
+  const results = useMemo(() => searchTalentWithOptions(talent, {
+    query, skillId: selectedSkill, careerArea: selectedCareerArea === 'All Career Areas' ? undefined : selectedCareerArea, sortBy,
+  }), [talent, query, selectedSkill, selectedCareerArea, sortBy]);
 
   const handleContact = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -218,7 +209,9 @@ export function TalentPage() {
       </div>
 
       {/* Candidates List */}
-      {results.length === 0 ? (
+      {listingState !== 'ready' ? (
+        <p role="status" className="card p-6">{listingState === 'loading' ? 'Loading candidates…' : 'Could not load candidates. Please refresh to try again.'}</p>
+      ) : results.length === 0 ? (
         <div className="card p-12 text-center max-w-lg mx-auto">
           <GraduationCap className="w-12 h-12 text-ink-300 mx-auto mb-3" />
           <h3 className="text-lg font-bold text-ink mb-1">No matching candidates found</h3>
@@ -233,7 +226,7 @@ export function TalentPage() {
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {results.map((talent) => {
-            const acceptedRecs = getAcceptedRecommendationsForStudent(talent.user.id);
+            const acceptedRecs = talent.endorsements;
             const firstRec = acceptedRecs[0];
 
             return (

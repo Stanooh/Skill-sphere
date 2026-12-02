@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/Button';
@@ -15,34 +15,33 @@ import {
   Trash2,
   AlertCircle,
   Target,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 import {
-  getSessionsForMentor,
-  getUserById,
-  getLearnerProfile,
-  getSkillsByIds,
-  getProgress,
-  getRoadmap,
-} from '@/services/dataService';
-import {
-  getRecommendationsForMentor,
+  fetchRecommendationsForMentor,
   createRecommendation,
   updateRecommendation,
   withdrawRecommendation,
 } from '@/services/recommendationService';
-import type { StudentRecommendation, User, LearnerProfile, Skill, Progress, Roadmap } from '@/types';
+import type { StudentRecommendation, Skill, LearnerProfile } from '@/types';
 import { useToast } from '@/context/ToastContext';
 
+// ─── Types ───────────────────────────────────────────────────────────────────
+
 interface MentoredStudent {
-  user: User;
-  profile: LearnerProfile;
+  userId: string;
+  name: string;
+  avatar: string | null;
+  profile: Pick<LearnerProfile, 'bio' | 'location' | 'learningGoal' | 'skillLevels'>;
   skills: Skill[];
-  progress: Progress;
-  roadmap: Roadmap | undefined;
   completedSessionsCount: number;
   hasRecommendation: boolean;
   existingRec: StudentRecommendation | undefined;
 }
+
+// ─── Constants ───────────────────────────────────────────────────────────────
 
 const CAREER_AREAS = [
   'Frontend Developer',
@@ -69,6 +68,59 @@ const STRENGTHS_OPTIONS = [
   'Adaptability',
 ];
 
+// ─── Supabase data loader ─────────────────────────────────────────────────────
+
+async function fetchMentoredStudents(mentorId: string, recs: StudentRecommendation[]): Promise<MentoredStudent[]> {
+  const supabase = createClient();
+
+  // 1. Load all sessions where this mentor is involved (all statuses)
+  const { data: sessions, error: sessErr } = await supabase
+    .from('sessions')
+    .select('learner_id, status')
+    .eq('mentor_id', mentorId);
+
+  if (sessErr) throw new Error(sessErr.message);
+  if (!sessions?.length) return [];
+
+  const learnerIds = [...new Set(sessions.map((s) => s.learner_id))];
+  const [identities, details, catalogue] = await Promise.all([
+    supabase.from('profiles').select('id,full_name,avatar_url').in('id', learnerIds),
+    supabase.from('learner_profiles').select('user_id,bio,location,learning_goal,skill_ids,skill_levels')
+      .in('user_id', learnerIds),
+    supabase.from('skills').select('id,name,category'),
+  ]);
+  const error = identities.error ?? details.error ?? catalogue.error;
+  if (error) throw new Error(error.message);
+
+  const detailsById = new Map((details.data ?? []).map((row) => [row.user_id, row]));
+  return (identities.data ?? []).map((identity) => {
+    const learner = detailsById.get(identity.id);
+    const skills = (catalogue.data ?? []).filter((skill) =>
+      Array.isArray(learner?.skill_ids) && learner.skill_ids.includes(skill.id));
+    const skillLevels: LearnerProfile['skillLevels'] = {};
+    for (const skill of skills) {
+      const level = learner?.skill_levels?.[skill.id];
+      if (level === 'beginner' || level === 'intermediate' || level === 'advanced' || level === 'expert') {
+        skillLevels[skill.id] = level;
+      }
+    }
+    // Recommendations are ordered newest first. Older endorsements remain in the submitted list.
+    const existingRec = recs.find((rec) => rec.studentId === identity.id);
+    return {
+      userId: identity.id,
+      name: identity.full_name || 'Learner',
+      avatar: identity.avatar_url,
+      profile: { bio: learner?.bio ?? '', location: learner?.location ?? '', learningGoal: learner?.learning_goal ?? '', skillLevels },
+      skills,
+      completedSessionsCount: sessions.filter((s) => s.learner_id === identity.id && s.status === 'completed').length,
+      hasRecommendation: Boolean(existingRec),
+      existingRec,
+    };
+  });
+}
+
+// ─── RecommendationForm ───────────────────────────────────────────────────────
+
 function RecommendationForm({
   student,
   existingRec,
@@ -80,24 +132,22 @@ function RecommendationForm({
   existingRec?: StudentRecommendation;
   mentorId: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
 }) {
   const { show } = useToast();
-  const [strengths, setStrengths] = useState<string[]>(existingRec?.strengths ?? ['Problem solving']);
+  const [strengths, setStrengths] = useState<string[]>(existingRec?.strengths ?? []);
   const [technicalSkills, setTechnicalSkills] = useState<string[]>(
     existingRec?.technicalSkills ?? student.skills.map((s) => s.name)
   );
   const [techSkillInput, setTechSkillInput] = useState('');
   const [communication, setCommunication] = useState(existingRec?.communicationAssessment ?? '');
   const [problemSolving, setProblemSolving] = useState(existingRec?.problemSolvingAssessment ?? '');
-  const [achievements, setAchievements] = useState<string[]>(
-    existingRec?.achievements ??
-      (student.roadmap?.milestones.filter((m) => m.completed).map((m) => m.title) || [])
-  );
+  const [achievements, setAchievements] = useState<string[]>(existingRec?.achievements ?? []);
   const [achievementInput, setAchievementInput] = useState('');
   const [careerAreas, setCareerAreas] = useState<string[]>(
-    existingRec?.careerAreas ?? [student.profile.learningGoal || 'Frontend Developer']
+    existingRec?.careerAreas ?? (student.profile.learningGoal ? [student.profile.learningGoal] : [])
   );
+  const careerOptions = [...new Set([...CAREER_AREAS, student.profile.learningGoal, ...careerAreas].filter(Boolean))];
   const [recommendation, setRecommendation] = useState(existingRec?.recommendation ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -153,39 +203,29 @@ function RecommendationForm({
       recommendation: recommendation.trim(),
     };
 
-    let result;
-    if (existingRec) {
-      result = updateRecommendation(existingRec.id, mentorId, payload);
-    } else {
-      result = createRecommendation({
-        mentorId,
-        studentId: student.user.id,
-        ...payload,
-      });
-    }
-
-    setSaving(false);
-    if ('error' in result) {
-      setError(result.error);
-    } else {
-      show(
-        existingRec
-          ? 'Recommendation updated successfully.'
-          : 'Recommendation submitted for student review.',
-        'success'
-      );
-      onSaved();
+    try {
+      if (existingRec) {
+        await updateRecommendation(existingRec.id, mentorId, payload, existingRec.updatedAt);
+      } else {
+        await createRecommendation({ mentorId, studentId: student.userId, ...payload });
+      }
+      show(existingRec ? 'Recommendation updated. Changes require learner approval.' : 'Recommendation submitted for student review.', 'success');
+      await onSaved();
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save recommendation.');
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3 p-3.5 rounded-lg bg-ink-100 border border-ink-200">
-        <Avatar src={student.user.avatar} name={student.user.name} size="sm" />
+        <Avatar src={student.avatar ?? undefined} name={student.name} size="sm" />
         <div className="flex-1 min-w-0">
-          <p className="font-semibold text-ink text-sm truncate">{student.user.name}</p>
-          <p className="text-xs text-ink-400 truncate">{student.profile.learningGoal}</p>
+          <p className="font-semibold text-ink text-sm truncate">{student.name}</p>
+          <p className="text-xs text-ink-400 truncate">{student.profile.learningGoal || 'No goal specified'}</p>
         </div>
         <div className="text-right text-xs text-ink-400 shrink-0">
           <span>{new Date().toLocaleDateString()}</span>
@@ -250,7 +290,7 @@ function RecommendationForm({
 
       {/* Communication assessment */}
       <div>
-        <label className="label">Communication & Collaboration</label>
+        <label className="label">Communication &amp; Collaboration</label>
         <textarea
           className="input min-h-20"
           value={communication}
@@ -272,7 +312,7 @@ function RecommendationForm({
 
       {/* Notable achievements */}
       <div>
-        <label className="label">Notable Achievements & Projects</label>
+        <label className="label">Notable Achievements &amp; Projects</label>
         <div className="space-y-1.5 mb-2">
           {achievements.map((a) => (
             <div key={a} className="flex items-center justify-between p-2 bg-ink-100 rounded-lg text-xs">
@@ -310,7 +350,7 @@ function RecommendationForm({
       <div>
         <label className="label">Suitable Career Areas / Job Roles</label>
         <div className="flex flex-wrap gap-1.5">
-          {CAREER_AREAS.map((c) => {
+          {careerOptions.map((c) => {
             const active = careerAreas.includes(c);
             return (
               <button
@@ -361,77 +401,88 @@ function RecommendationForm({
   );
 }
 
+// ─── Main Component ───────────────────────────────────────────────────────────
+
 export function MentorStudentRecommendations() {
   const { user } = useAuth();
   const { show } = useToast();
   const [search, setSearch] = useState('');
-  const [progressFilter, setProgressFilter] = useState('');
   const [formStudent, setFormStudent] = useState<MentoredStudent | null>(null);
   const [activeTab, setActiveTab] = useState<'students' | 'submitted'>('students');
-  const [, setRefreshKey] = useState(0);
+  const [students, setStudents] = useState<MentoredStudent[]>([]);
+  const [myRecs, setMyRecs] = useState<StudentRecommendation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const { students, myRecs } = (() => {
-    if (!user) return { students: [], myRecs: [] as StudentRecommendation[] };
-
-    const mentorSessions = getSessionsForMentor(user.id);
-    // Mentors can only recommend students they have active or completed sessions with
-    const validSessions = mentorSessions.filter(
-      (s) => s.status === 'accepted' || s.status === 'completed'
-    );
-    const uniqueStudentIds = [...new Set(validSessions.map((s) => s.learnerId))];
-    const recs = getRecommendationsForMentor(user.id);
-
-    const list: MentoredStudent[] = [];
-    for (const sid of uniqueStudentIds) {
-      const u = getUserById(sid);
-      const p = getLearnerProfile(sid);
-      if (!u || !p) continue;
-      const skills = getSkillsByIds(p.skillIds);
-      const progress = getProgress(sid);
-      const roadmap = getRoadmap(sid);
-      const completedSessionsCount = mentorSessions.filter(
-        (s) => s.learnerId === sid && s.status === 'completed'
-      ).length;
-      const existingRec = recs.find((r) => r.studentId === sid);
-
-      list.push({
-        user: u,
-        profile: p,
-        skills,
-        progress,
-        roadmap,
-        completedSessionsCount,
-        hasRecommendation: !!existingRec,
-        existingRec,
+  const requestVersion = useRef(0);
+  const loadData = useCallback((signal?: AbortSignal) => {
+    if (!user) return Promise.resolve();
+    const version = ++requestVersion.current;
+    const current = () => !signal?.aborted && version === requestVersion.current;
+    return fetchRecommendationsForMentor(user.id)
+      .then(async (recs) => ({ recs, learners: await fetchMentoredStudents(user.id, recs) }))
+      .then(({ recs, learners }) => {
+        if (!current()) return;
+        setStudents(learners);
+        setMyRecs(recs);
+        setLoadError(null);
+        setLoading(false);
+      }, (error: unknown) => {
+        if (!current()) return;
+        setLoadError(error instanceof Error ? error.message : 'Failed to load student data.');
+        setLoading(false);
       });
-    }
+  }, [user]);
 
-    return { students: list, myRecs: recs };
-  })();
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
+
+  // Realtime subscription on sessions so new requests appear automatically
+  useEffect(() => {
+    if (!user) return;
+    const supabase = createClient();
+    const channel = supabase
+      .channel('mentor-sessions-watch')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'sessions',
+          filter: `mentor_id=eq.${user.id}`,
+        },
+        () => {
+          void loadData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user, loadData]);
 
   const filteredStudents = students.filter((s) => {
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matches =
-          s.user.name.toLowerCase().includes(q) ||
-          s.profile.learningGoal.toLowerCase().includes(q) ||
-          s.skills.some((sk) => sk.name.toLowerCase().includes(q));
-        if (!matches) return false;
-      }
-      if (progressFilter === 'high') {
-        if (s.progress.percentage < 50) return false;
-      } else if (progressFilter === 'low') {
-        if (s.progress.percentage >= 50) return false;
-      }
-      return true;
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      s.name.toLowerCase().includes(q) ||
+      s.profile.learningGoal.toLowerCase().includes(q) ||
+      s.skills.some((sk) => sk.name.toLowerCase().includes(q))
+    );
   });
 
-  const handleWithdraw = (recId: string) => {
+  const handleWithdraw = async (recId: string) => {
     if (!user) return;
-    const ok = withdrawRecommendation(recId, user.id);
-    if (ok) {
+    try {
+      await withdrawRecommendation(recId, user.id);
       show('Recommendation withdrawn.', 'info');
-      setRefreshKey((k) => k + 1);
+      await loadData();
+    } catch (err) {
+      show(err instanceof Error ? err.message : 'Withdrawal failed.', 'error');
     }
   };
 
@@ -441,7 +492,7 @@ export function MentorStudentRecommendations() {
     <DashboardLayout>
       <PageHeader
         title="Student Recommendations"
-        description="Review students you have mentored and endorse their professional capabilities for employer discovery."
+        description="Review learners who have requested your mentorship and endorse their professional capabilities for employer discovery."
       />
 
       {/* Tabs */}
@@ -454,7 +505,7 @@ export function MentorStudentRecommendations() {
               : 'text-ink-400 hover:text-ink'
           }`}
         >
-          Mentored Students ({students.length})
+          Learners Who Requested Mentorship ({students.length})
         </button>
         <button
           onClick={() => setActiveTab('submitted')}
@@ -468,70 +519,87 @@ export function MentorStudentRecommendations() {
         </button>
       </div>
 
-      {activeTab === 'students' && (
+      {/* Loading state */}
+      {loading && (
+        <div className="flex flex-col items-center justify-center py-20 gap-3">
+          <Loader2 className="w-8 h-8 text-brand animate-spin" />
+          <p className="text-sm text-ink-400">Loading student data…</p>
+        </div>
+      )}
+
+      {/* Error state */}
+      {!loading && loadError && (
+        <div className="card p-8 text-center space-y-4">
+          <AlertCircle className="w-10 h-10 text-red-400 mx-auto" />
+          <p className="text-sm text-red-400">{loadError}</p>
+          <Button size="sm" variant="secondary" onClick={() => void loadData()}>
+            <RefreshCw className="w-4 h-4" /> Retry
+          </Button>
+        </div>
+      )}
+
+      {/* Students tab */}
+      {!loading && !loadError && activeTab === 'students' && (
         <div className="space-y-6">
-          {/* Search & Filters */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" />
-              <input
-                className="input pl-10"
-                placeholder="Search by student name, goal, or technical skills..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-            <select
-              className="input sm:w-48"
-              value={progressFilter}
-              onChange={(e) => setProgressFilter(e.target.value)}
-            >
-              <option value="">All progress levels</option>
-              <option value="high">≥ 50% Milestones</option>
-              <option value="low">&lt; 50% Milestones</option>
-            </select>
+          {/* Search */}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" />
+            <input
+              className="input pl-10 w-full"
+              placeholder="Search by name, learning goal, or technical skills…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
 
           {filteredStudents.length === 0 ? (
             <div className="card p-12 text-center">
               <Users className="w-12 h-12 text-ink-300 mx-auto mb-3" />
-              <p className="font-semibold text-ink mb-1">No mentored students found</p>
+              <p className="font-semibold text-ink mb-1">
+                {students.length === 0 ? 'No learners yet' : 'No matching learners'}
+              </p>
               <p className="text-sm text-ink-400 max-w-md mx-auto">
-                Only students with whom you have active or completed mentorship sessions appear here.
+                {students.length === 0
+                  ? 'Learners who send you a mentorship request will appear here automatically.'
+                  : 'Try a different search term.'}
               </p>
             </div>
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {filteredStudents.map((s) => {
-                const completedMilestones =
-                  s.roadmap?.milestones.filter((m) => m.completed).length ?? 0;
-                return (
-                  <div key={s.user.id} className="card p-5 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-start gap-3 mb-3">
-                        <Avatar src={s.user.avatar} name={s.user.name} />
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-ink truncate">{s.user.name}</h3>
+              {filteredStudents.map((s) => (
+                <div key={s.userId} className="card p-5 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-start gap-3 mb-3">
+                      <Avatar src={s.avatar ?? undefined} name={s.name} />
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold text-ink truncate">{s.name}</h3>
+                        {s.profile.learningGoal && (
                           <p className="text-xs text-brand truncate flex items-center gap-1 mt-0.5">
                             <Target className="w-3 h-3" /> {s.profile.learningGoal}
                           </p>
+                        )}
+                        {s.profile.location && (
                           <p className="text-xs text-ink-400 mt-0.5">{s.profile.location}</p>
-                        </div>
+                        )}
                       </div>
+                    </div>
 
-                      {s.hasRecommendation && (
-                        <div className="mb-3">
-                          <span className="badge bg-brand-900 text-brand-200 inline-flex items-center gap-1 text-xs">
-                            <CheckCircle2 className="w-3 h-3" /> Recommendation Submitted
-                          </span>
-                        </div>
-                      )}
-
-                      <p className="text-xs text-ink-400 line-clamp-2 mb-3">{s.profile.bio}</p>
-
-                      {/* Skills */}
+                    {s.hasRecommendation && (
                       <div className="mb-3">
-                        <p className="text-xs font-medium text-ink-400 mb-1.5">Skills & Levels</p>
+                        <span className="badge bg-brand-900 text-brand-200 inline-flex items-center gap-1 text-xs">
+                          <CheckCircle2 className="w-3 h-3" /> Recommendation Submitted
+                        </span>
+                      </div>
+                    )}
+
+                    {s.profile.bio && (
+                      <p className="text-xs text-ink-400 line-clamp-2 mb-3">{s.profile.bio}</p>
+                    )}
+
+                    {/* Skills */}
+                    {s.skills.length > 0 && (
+                      <div className="mb-4">
+                        <p className="text-xs font-medium text-ink-400 mb-1.5">Skills</p>
                         <div className="flex flex-wrap gap-1">
                           {s.skills.slice(0, 4).map((sk) => (
                             <span key={sk.id} className="badge bg-ink-100 text-ink-400 text-xs">
@@ -548,64 +616,54 @@ export function MentorStudentRecommendations() {
                           )}
                         </div>
                       </div>
+                    )}
 
-                      {/* Progress & sessions */}
-                      <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-ink-100 text-xs text-ink-400 mb-4">
-                        <div>
-                          <span className="block font-semibold text-ink">
-                            {s.progress.percentage}%
-                          </span>
-                          <span>Roadmap progress</span>
-                        </div>
-                        <div>
-                          <span className="block font-semibold text-ink">
-                            {completedMilestones}
-                          </span>
-                          <span>Milestones done</span>
-                        </div>
+                    {/* Session count */}
+                    {s.completedSessionsCount > 0 && (
+                      <div className="p-2.5 rounded-lg bg-ink-100 text-xs text-ink-400 mb-4">
+                        <span className="block font-semibold text-ink">{s.completedSessionsCount}</span>
+                        <span>Completed session{s.completedSessionsCount !== 1 ? 's' : ''}</span>
                       </div>
-                    </div>
-
-                    <Button
-                      fullWidth
-                      variant={s.hasRecommendation ? 'secondary' : 'primary'}
-                      size="sm"
-                      onClick={() => setFormStudent(s)}
-                    >
-                      <PenLine className="w-4 h-4" />
-                      {s.hasRecommendation ? 'Edit Recommendation' : 'Recommend Student'}
-                    </Button>
+                    )}
                   </div>
-                );
-              })}
+
+                  <Button
+                    fullWidth
+                    variant={s.hasRecommendation ? 'secondary' : 'primary'}
+                    size="sm"
+                    onClick={() => setFormStudent(s)}
+                  >
+                    <PenLine className="w-4 h-4" />
+                    {s.hasRecommendation ? 'Edit Recommendation' : 'Recommend Student'}
+                  </Button>
+                </div>
+              ))}
             </div>
           )}
         </div>
       )}
 
-      {activeTab === 'submitted' && (
+      {/* Submitted recommendations tab */}
+      {!loading && !loadError && activeTab === 'submitted' && (
         <div className="space-y-4">
           {myRecs.length === 0 ? (
             <div className="card p-12 text-center">
               <Star className="w-12 h-12 text-ink-300 mx-auto mb-3" />
               <p className="font-semibold text-ink mb-1">No recommendations submitted yet</p>
               <p className="text-sm text-ink-400">
-                Switch to the &quot;Mentored Students&quot; tab to write your first professional recommendation.
+                Switch to the &quot;Learners Who Requested Mentorship&quot; tab to write your first
+                professional recommendation.
               </p>
             </div>
           ) : (
             myRecs.map((rec: StudentRecommendation) => {
-              const studentObj = students.find((st) => st.user.id === rec.studentId);
-              const studentName = studentObj?.user.name ?? 'Student';
+              const studentObj = students.find((st) => st.userId === rec.studentId);
+              const studentName = studentObj?.name ?? 'Student';
               return (
                 <div key={rec.id} className="card p-5 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-ink-100">
                     <div className="flex items-center gap-3">
-                      <Avatar
-                        src={studentObj?.user.avatar}
-                        name={studentName}
-                        size="sm"
-                      />
+                      <Avatar src={studentObj?.avatar ?? undefined} name={studentName} size="sm" />
                       <div>
                         <p className="font-semibold text-ink text-sm">{studentName}</p>
                         <p className="text-xs text-ink-400">
@@ -621,9 +679,7 @@ export function MentorStudentRecommendations() {
                         </span>
                       )}
                       {rec.studentApprovalStatus === 'declined' && (
-                        <span className="badge bg-ink-100 text-ink-400 text-xs">
-                          Declined by Student
-                        </span>
+                        <span className="badge bg-ink-100 text-ink-400 text-xs">Declined by Student</span>
                       )}
                       {rec.studentApprovalStatus === 'pending' && (
                         <span className="badge bg-amber-950 text-amber-300 border border-amber-800 text-xs">
@@ -636,11 +692,7 @@ export function MentorStudentRecommendations() {
                         variant="ghost"
                         onClick={() => {
                           if (studentObj) {
-                            setFormStudent({
-                              ...studentObj,
-                              existingRec: rec,
-                              hasRecommendation: true,
-                            });
+                            setFormStudent({ ...studentObj, existingRec: rec, hasRecommendation: true });
                           }
                         }}
                         title="Edit recommendation"
@@ -650,7 +702,7 @@ export function MentorStudentRecommendations() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => handleWithdraw(rec.id)}
+                        onClick={() => void handleWithdraw(rec.id)}
                         title="Withdraw recommendation"
                         className="text-red-400 hover:text-red-300"
                       >
@@ -688,7 +740,7 @@ export function MentorStudentRecommendations() {
             existingRec={formStudent.existingRec}
             mentorId={user.id}
             onClose={() => setFormStudent(null)}
-            onSaved={() => setRefreshKey((k) => k + 1)}
+            onSaved={loadData}
           />
         )}
       </Modal>

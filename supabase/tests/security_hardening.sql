@@ -4,16 +4,13 @@ BEGIN;
 
 INSERT INTO auth.users (id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 VALUES
-  ('00000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'learner@example.test', now(), '{}'::jsonb, '{"full_name":"Learner"}'::jsonb, now(), now()),
+  ('00000000-0000-0000-0000-000000000001', 'authenticated', 'authenticated', 'applicant@example.test', now(), '{}'::jsonb, '{"name":"Applicant","role":"mentor"}'::jsonb, now(), now()),
   ('00000000-0000-0000-0000-000000000002', 'authenticated', 'authenticated', 'admin@example.test', now(), '{}'::jsonb, '{"full_name":"Admin"}'::jsonb, now(), now()),
   ('00000000-0000-0000-0000-000000000003', 'authenticated', 'authenticated', 'other@example.test', now(), '{}'::jsonb, '{"full_name":"Other"}'::jsonb, now(), now());
 
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
-ALTER TABLE public.profiles DISABLE TRIGGER prevent_non_admin_profile_role_change;
-UPDATE public.profiles
-SET role = 'admin'
-WHERE id = '00000000-0000-0000-0000-000000000002';
-ALTER TABLE public.profiles ENABLE TRIGGER prevent_non_admin_profile_role_change;
+DELETE FROM public.profiles WHERE id = '00000000-0000-0000-0000-000000000002';
+INSERT INTO public.profiles (id,role,full_name) VALUES ('00000000-0000-0000-0000-000000000002','admin','Administrator');
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
@@ -22,7 +19,8 @@ DO $$
 DECLARE
   visible_profiles integer;
 BEGIN
-  SELECT count(*) INTO visible_profiles FROM public.profiles;
+  SELECT count(*) INTO visible_profiles FROM public.profiles WHERE id IN
+    ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003');
   IF visible_profiles <> 1 THEN
     RAISE EXCEPTION 'RLS test failed: learner can see % profiles', visible_profiles;
   END IF;

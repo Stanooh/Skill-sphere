@@ -13,7 +13,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/Button';
-import { getSkills } from '@/services/dataService';
+import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 import type { MentorApplication } from '@/types';
 import {
   getMyApplication,
@@ -39,7 +39,7 @@ export function LearnerApplicationPage() {
 
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
 
-  const availableSkills = getSkills();
+  const availableSkills = useSkillCatalogue();
 
   useEffect(() => {
     if (!user) return;

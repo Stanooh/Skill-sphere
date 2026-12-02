@@ -1,13 +1,12 @@
 import { createClient } from '@/lib/supabase/client';
-import { createNotification } from '@/services/notificationService';
 import type { MentorReview, MentorRatingSummary, RatingEligibility } from '@/types';
+
+const reviewFields = 'id, mentor_id, learner_id, rating, review, created_at, updated_at, profiles:learner_id(full_name, avatar_url)';
 
 type DbReviewRow = {
   id: string;
   mentor_id: string;
   learner_id: string;
-  session_id: string | null;
-  workshop_id: string | null;
   rating: number;
   review: string;
   created_at: string;
@@ -25,8 +24,6 @@ function mapReview(row: DbReviewRow): MentorReview {
     learnerId: row.learner_id,
     learnerName: row.profiles?.full_name || 'SkillSphere Learner',
     learnerAvatar: row.profiles?.avatar_url || undefined,
-    sessionId: row.session_id ?? undefined,
-    workshopId: row.workshop_id ?? undefined,
     rating: row.rating,
     review: row.review,
     createdAt: row.created_at,
@@ -65,14 +62,15 @@ export async function checkRatingEligibility(
   }
 
   // Check if learner already submitted a review
-  const { data: existingReviewData } = await supabase
+  const { data: existingReview, error: reviewError } = await supabase
     .from('mentor_reviews')
-    .select('*, profiles:learner_id(full_name, avatar_url)')
+    .select(reviewFields)
     .eq('mentor_id', mentorId)
     .eq('learner_id', learnerId)
-    .maybeSingle();
+    .maybeSingle<DbReviewRow>();
 
-  const existingReview = existingReviewData ? mapReview(existingReviewData as DbReviewRow) : null;
+  if (reviewError) return { canRate: false, reason: 'Could not load your review. Please retry.' };
+  if (existingReview) return { canRate: true, existingReview: mapReview(existingReview) };
 
   // Verify interaction eligibility via database RPC
   const { data: eligible, error: rpcErr } = await supabase.rpc('can_learner_rate_mentor', {
@@ -80,15 +78,8 @@ export async function checkRatingEligibility(
     p_mentor_id: mentorId,
   });
 
-  if (rpcErr || !eligible) {
-    // If they already have an existing review, they can still view/edit it
-    if (existingReview) {
-      return {
-        canRate: true,
-        existingReview,
-      };
-    }
-
+  if (rpcErr) return { canRate: false, reason: 'Could not check review eligibility. Please retry.' };
+  if (!eligible) {
     return {
       canRate: false,
       reason: 'You can only rate mentors with whom you have an accepted or completed session, or attended their workshop.',
@@ -98,7 +89,7 @@ export async function checkRatingEligibility(
 
   return {
     canRate: true,
-    existingReview,
+    existingReview: null,
   };
 }
 
@@ -109,16 +100,13 @@ export async function getMentorReviews(mentorId: string): Promise<MentorReview[]
   const supabase = createClient();
   const { data, error } = await supabase
     .from('mentor_reviews')
-    .select('*, profiles:learner_id(full_name, avatar_url)')
+    .select(reviewFields)
     .eq('mentor_id', mentorId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .overrideTypes<DbReviewRow[], { merge: false }>();
 
-  if (error || !data) {
-    console.error('[mentorReviewService] getMentorReviews error:', error);
-    return [];
-  }
-
-  return (data as DbReviewRow[]).map(mapReview);
+  if (error) throw new Error('Could not load mentor reviews.');
+  return data.map(mapReview);
 }
 
 /**
@@ -188,46 +176,20 @@ export async function submitMentorReview(input: {
     return { success: false, error: eligibility.reason || 'You are not eligible to rate this mentor.' };
   }
 
-  const now = new Date().toISOString();
-  const { data, error } = await supabase
-    .from('mentor_reviews')
-    .upsert(
-      {
-        mentor_id: input.mentorId,
-        learner_id: learnerId,
-        session_id: input.sessionId || null,
-        workshop_id: input.workshopId || null,
-        rating: ratingInt,
-        review: reviewText,
-        updated_at: now,
-      },
-      { onConflict: 'mentor_id,learner_id' }
-    )
-    .select('*, profiles:learner_id(full_name, avatar_url)')
-    .single();
+  const content = { rating: ratingInt, review: reviewText, updated_at: new Date().toISOString() };
+  const reviews = supabase.from('mentor_reviews');
+  const write = eligibility.existingReview
+    ? reviews.update(content).eq('id', eligibility.existingReview.id).eq('learner_id', learnerId)
+    : reviews.insert({ ...content, mentor_id: input.mentorId, learner_id: learnerId,
+      session_id: input.sessionId ?? null, workshop_id: input.workshopId ?? null });
+  const { data, error } = await write.select(reviewFields).single<DbReviewRow>();
 
   if (error || !data) {
     console.error('[mentorReviewService] submitMentorReview error:', error);
     return { success: false, error: error?.message || 'Failed to save your review. Please try again.' };
   }
 
-  const savedReview = mapReview(data as DbReviewRow);
-
-  // Send notification to mentor about new or updated rating
-  try {
-    await createNotification({
-      userId: input.mentorId,
-      type: 'mentor_review_received',
-      title: 'New Rating & Review',
-      message: `${savedReview.learnerName} gave you a ${ratingInt}-star rating${reviewText ? `: "${reviewText.slice(0, 70)}..."` : '.'}`,
-      entityId: savedReview.id,
-      eventKey: `review:${savedReview.id}`,
-    });
-  } catch {
-    // Non-blocking
-  }
-
-  return { success: true, review: savedReview };
+  return { success: true, review: mapReview(data) };
 }
 
 /**
@@ -237,15 +199,18 @@ export async function deleteMentorReview(
   reviewId: string
 ): Promise<{ success: boolean; error?: string }> {
   const supabase = createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('mentor_reviews')
     .delete()
-    .eq('id', reviewId);
+    .eq('id', reviewId)
+    .select('id')
+    .maybeSingle();
 
   if (error) {
     console.error('[mentorReviewService] deleteMentorReview error:', error);
     return { success: false, error: error.message || 'Failed to delete review.' };
   }
+  if (!data) return { success: false, error: 'This review is unavailable.' };
 
   return { success: true };
 }

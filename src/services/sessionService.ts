@@ -44,10 +44,11 @@ async function enrichSessions(rows: DbSession[]): Promise<Session[]> {
   if (rows.length === 0) return [];
   const ids = Array.from(new Set(rows.flatMap((r) => [r.learner_id, r.mentor_id])));
   const supabase = createClient();
-  const { data: profiles } = await supabase
+  const { data: profiles, error } = await supabase
     .from('profiles')
     .select('id, full_name, avatar_url')
     .in('id', ids);
+  if (error) throw new Error(error.message);
 
   const map = new Map<string, DbProfileMini>();
   for (const p of (profiles ?? []) as DbProfileMini[]) {
@@ -65,8 +66,7 @@ export async function getSessionsForLearner(learnerId: string): Promise<Session[
     .order('scheduled_date', { ascending: true });
 
   if (error) {
-    console.error('[sessionService] getSessionsForLearner failed', error);
-    return [];
+    throw new Error(error.message);
   }
   return enrichSessions(data as DbSession[]);
 }
@@ -80,8 +80,7 @@ export async function getSessionsForMentor(mentorId: string): Promise<Session[]>
     .order('scheduled_date', { ascending: true });
 
   if (error) {
-    console.error('[sessionService] getSessionsForMentor failed', error);
-    return [];
+    throw new Error(error.message);
   }
   return enrichSessions(data as DbSession[]);
 }
@@ -94,8 +93,7 @@ export async function getAllSessions(): Promise<Session[]> {
     .order('scheduled_date', { ascending: false });
 
   if (error) {
-    console.error('[sessionService] getAllSessions failed', error);
-    return [];
+    throw new Error(error.message);
   }
   return enrichSessions(data as DbSession[]);
 }
@@ -115,7 +113,8 @@ export async function getActiveSessionWithMentor(
     .limit(1)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) throw new Error(error.message);
+  if (!data) return null;
   return mapSession(data as DbSession);
 }
 

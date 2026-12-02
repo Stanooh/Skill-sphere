@@ -296,6 +296,7 @@ export const mockWorkshops: Workshop[] = [
     durationMinutes: 120,
     capacity: 20,
     registeredLearnerIds: ['user-learner-1', 'user-learner-3'],
+    registeredCount: 2,
     status: 'published',
   },
   {
@@ -308,6 +309,7 @@ export const mockWorkshops: Workshop[] = [
     durationMinutes: 90,
     capacity: 15,
     registeredLearnerIds: ['user-learner-2'],
+    registeredCount: 1,
     status: 'published',
   },
   {
@@ -320,6 +322,7 @@ export const mockWorkshops: Workshop[] = [
     durationMinutes: 150,
     capacity: 25,
     registeredLearnerIds: ['user-learner-1', 'user-learner-2', 'user-learner-3'],
+    registeredCount: 3,
     status: 'published',
   },
   {
@@ -332,6 +335,7 @@ export const mockWorkshops: Workshop[] = [
     durationMinutes: 90,
     capacity: 18,
     registeredLearnerIds: ['user-learner-3'],
+    registeredCount: 1,
     status: 'completed',
   },
 ];

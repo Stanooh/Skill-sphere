@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
-import { getSkills } from '@/services/dataService';
+import { fetchSkillCatalogue } from '@/services/skillService';
 import type {
   Availability,
   Mentor,
@@ -102,24 +102,6 @@ function formatSkillName(id: string): string {
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
-async function loadAllSkillsFromDb(): Promise<Skill[]> {
-  try {
-    const supabase = createClient();
-    const { data } = await supabase.from('skills').select('id, name, category, related_skill_ids');
-    if (data && data.length > 0) {
-      return data.map((s) => ({
-        id: s.id,
-        name: s.name,
-        category: s.category,
-        relatedSkillIds: s.related_skill_ids ?? [],
-      }));
-    }
-  } catch {
-    // fallback
-  }
-  return getSkills();
-}
-
 function mapMentor(row: DbMentorProfile, skillsCatalogue?: Skill[]): Mentor {
   const profile = mapProfile(row);
   const dbUser = row.profiles;
@@ -131,7 +113,7 @@ function mapMentor(row: DbMentorProfile, skillsCatalogue?: Skill[]): Mentor {
     avatar: row.avatar_url || dbUser?.avatar_url || undefined,
     createdAt: row.created_at,
   };
-  const catalogue = skillsCatalogue && skillsCatalogue.length > 0 ? skillsCatalogue : getSkills();
+  const catalogue = skillsCatalogue ?? [];
   const skills = profile.skillIds
     .map((skillId) => {
       const match = catalogue.find(
@@ -152,7 +134,7 @@ export async function getMyMentorProfile(userId: string): Promise<MentorProfile 
   const supabase = createClient();
   const { data, error } = await supabase
     .from('mentor_profiles')
-    .select('*, profiles(id, full_name, email, avatar_url)')
+    .select('*, profiles(id, full_name, avatar_url)')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -345,12 +327,12 @@ export async function saveMentorProfile(
         .from('mentor_profiles')
         .update(updateFields)
         .eq('user_id', userId)
-        .select('*, profiles(id, full_name, email, avatar_url)')
+        .select('*, profiles(id, full_name, avatar_url)')
         .single()
     : await supabase
         .from('mentor_profiles')
         .insert({ user_id: userId, ...updateFields })
-        .select('*, profiles(id, full_name, email, avatar_url)')
+        .select('*, profiles(id, full_name, avatar_url)')
         .single();
 
   if (error || !data) {
@@ -381,12 +363,12 @@ export async function getEligibleMentors(): Promise<Mentor[]> {
   const [mentorsResult, skillsList] = await Promise.all([
     supabase
       .from('mentor_profiles')
-      .select('*, profiles!inner(id, full_name, email, avatar_url)')
+      .select('*, profiles!inner(id, full_name, avatar_url)')
       .eq('activated', true)
       .eq('profile_complete', true)
       .eq('published', true)
       .order('rating', { ascending: false }),
-    loadAllSkillsFromDb(),
+    fetchSkillCatalogue(),
   ]);
 
   if (mentorsResult.error) {
@@ -409,21 +391,21 @@ export async function getEligibleMentor(idOrUserId: string): Promise<Mentor | nu
     (async () => {
       let { data } = await supabase
         .from('mentor_profiles')
-        .select('*, profiles!inner(id, full_name, email, avatar_url)')
+        .select('*, profiles!inner(id, full_name, avatar_url)')
         .eq('user_id', idOrUserId)
         .maybeSingle();
 
       if (!data) {
         const res = await supabase
           .from('mentor_profiles')
-          .select('*, profiles!inner(id, full_name, email, avatar_url)')
+          .select('*, profiles!inner(id, full_name, avatar_url)')
           .eq('id', idOrUserId)
           .maybeSingle();
         data = res.data;
       }
       return data;
     })(),
-    loadAllSkillsFromDb(),
+    fetchSkillCatalogue(),
   ]);
 
   if (!mentorResult) return null;
@@ -449,24 +431,13 @@ export async function getRecommendedEligibleMentors(
 
   if (typeof learnerSkillIdsOrUserId === 'string') {
     const dbLearner = await getLearnerProfileFromSupabase(learnerSkillIdsOrUserId);
-    if (dbLearner && dbLearner.skillIds && dbLearner.skillIds.length > 0) {
-      learnerSkillIds = dbLearner.skillIds;
-    } else {
-      // Fallback to local profile if available
-      try {
-        const { getLearnerProfile } = await import('@/services/dataService');
-        const local = getLearnerProfile(learnerSkillIdsOrUserId);
-        learnerSkillIds = local?.skillIds ?? [];
-      } catch {
-        learnerSkillIds = [];
-      }
-    }
+    learnerSkillIds = dbLearner?.skillIds ?? [];
   } else {
     learnerSkillIds = learnerSkillIdsOrUserId;
   }
 
   const mentors = await getEligibleMentors();
-  const catalogue = await loadAllSkillsFromDb();
+  const catalogue = await fetchSkillCatalogue();
   const learnerSkillsSet = new Set(learnerSkillIds);
 
   // Map related skill IDs for fuzzy matching
@@ -489,7 +460,7 @@ export async function getRecommendedEligibleMentors(
 
       const availabilityBonus =
         mentor.profile.availability === 'available' ? 15 : mentor.profile.availability === 'limited' ? 5 : 0;
-      const ratingBonus = Math.round((mentor.profile.rating || 4.5) * 4);
+      const ratingBonus = Math.round((mentor.profile.rating || 0) * 4);
 
       const matchScore =
         exactMatchingSkills.length * 25 +
@@ -502,7 +473,7 @@ export async function getRecommendedEligibleMentors(
       const matchPercentage =
         learnerSkillsSet.size > 0
           ? Math.min(100, Math.round((exactMatchingSkills.length / learnerSkillsSet.size) * 100))
-          : Math.min(100, Math.round(((mentor.profile.rating || 4.5) / 5) * 85));
+          : Math.min(100, Math.round(((mentor.profile.rating || 0) / 5) * 85));
 
       return {
         mentor,

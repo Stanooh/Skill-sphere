@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { isUserRole } from '@/lib/supabase/authorization';
+import { getAuthBaseUrl } from '@/utils/authUrl';
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
@@ -11,16 +12,11 @@ export async function GET(request: NextRequest) {
   const error = requestUrl.searchParams.get('error');
   const errorDescription = requestUrl.searchParams.get('error_description');
 
-  // Support custom next destination if provided (with open-redirect prevention)
+  const effectiveOrigin = process.env.NEXT_PUBLIC_SITE_URL ? new URL(getAuthBaseUrl()).origin : requestUrl.origin;
   const nextParam = requestUrl.searchParams.get('next');
-  const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : null;
-
-  // Derive origin safely, accounting for reverse proxies (e.g. Vercel)
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
-  const effectiveOrigin = forwardedHost
-    ? `${forwardedProto}://${forwardedHost}`
-    : requestUrl.origin;
+  const nextUrl = nextParam?.startsWith('/') && URL.canParse(nextParam, effectiveOrigin)
+    ? new URL(nextParam, effectiveOrigin) : null;
+  const safeNext = nextUrl?.origin === effectiveOrigin ? nextUrl : null;
 
   if (error) {
     return NextResponse.redirect(
@@ -74,7 +70,7 @@ export async function GET(request: NextRequest) {
     if (!exchangeError && data?.user) {
       // If a recovery link was used, direct immediately to reset-password
       if (otpType === 'recovery') {
-        return NextResponse.redirect(new URL('/reset-password', effectiveOrigin), {
+        return NextResponse.redirect(new URL('/reset-password#type=recovery', effectiveOrigin), {
           headers: response.headers,
         });
       }
@@ -121,11 +117,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  return NextResponse.redirect(
-    new URL(
-      '/login?error=Email verification failed because no valid confirmation parameters were provided.',
-      effectiveOrigin
-    )
-  );
+  // Resent confirmations can verify at Supabase and return only a browser fragment.
+  // Use normal sign-in for that flow. An explicit fragment prevents the browser
+  // from carrying the access and refresh tokens onto the login page.
+  return NextResponse.redirect(new URL('/login#sign-in', effectiveOrigin));
 }
 

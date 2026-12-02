@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 import { CheckCircle2, CircleAlert, Clock3, FileCheck2, FileUp, Info, ShieldCheck, XCircle } from 'lucide-react';
 import type { EvidenceType, MentorVerificationApplication, VerificationStatus } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { evidenceTypeLabels, getVerificationApplication } from '@/services/verificationService';
-import { getSkills } from '@/services/dataService';
+import { evidenceTypeLabels } from '@/services/verificationService';
+import { createClient } from '@/lib/supabase/client';
 
 const statusCopy: Record<VerificationStatus, { label: string; description: string; variant: 'brand' | 'gray' | 'green' | 'amber' | 'red' }> = {
   'not-submitted': { label: 'Not submitted', description: 'No evidence has been submitted yet.', variant: 'gray' },
@@ -127,19 +127,18 @@ export function EvidenceList({ children }: { children: ReactNode }) {
   return <div className="space-y-2">{children}</div>;
 }
 
-export function PublicTrustIndicators({ mentorId, limitSkills = 3 }: { mentorId: string; limitSkills?: number }) {
-  const application = getVerificationApplication(mentorId);
-  const skills = getSkills();
-  const verifiedSkills = application.skills
-    .filter((skill) => skill.status === 'verified')
-    .map((skill) => skills.find((item) => item.id === skill.skillId)?.name)
-    .filter((name): name is string => Boolean(name));
-  if (application.identity.status !== 'verified' && verifiedSkills.length === 0) return null;
-  return (
-    <div className="flex flex-wrap gap-1.5" title="These badges reflect approved records in SkillSphere's review workflow. They are not a guarantee of results.">
-      {application.identity.status === 'verified' && <Badge variant="green"><ShieldCheck className="h-3 w-3" /> Identity verified</Badge>}
-      {verifiedSkills.length > 0 && <Badge variant="brand"><CheckCircle2 className="h-3 w-3" /> Competency verified</Badge>}
-      {verifiedSkills.slice(0, limitSkills).map((skill) => <Badge key={skill} variant="outline">{skill}</Badge>)}
-    </div>
-  );
+export function PublicTrustIndicators({ mentorId }: { mentorId: string; limitSkills?: number }) {
+  const [verifiedId, setVerifiedId] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void createClient().rpc('is_public_mentor_profile', { profile_user_id: mentorId }).then(({ data, error }) => {
+      if (active) setVerifiedId(!error && data === true ? mentorId : null);
+    });
+    return () => { active = false; };
+  }, [mentorId]);
+  if (verifiedId !== mentorId) return null;
+  return <div className="flex flex-wrap gap-1.5">
+    <Badge variant="green"><ShieldCheck className="h-3 w-3" /> Identity verified</Badge>
+    <Badge variant="brand"><CheckCircle2 className="h-3 w-3" /> Competency verified</Badge>
+  </div>;
 }

@@ -1,6 +1,7 @@
 import { GoogleGenAI, type GenerateContentParameters, type GenerateContentResponse } from '@google/genai';
 
 const PER_MODEL_TIMEOUT_MS = 25_000;
+const GENERATION_BUDGET_MS = 45_000;
 
 export function createGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -33,11 +34,14 @@ export async function generateContentWithFallback(
   params: Omit<GenerateContentParameters, 'model'>
 ): Promise<{ response: GenerateContentResponse; modelUsed: string }> {
   const models = getFallbackModels();
+  const deadline = Date.now() + GENERATION_BUDGET_MS;
   let lastError: unknown;
 
   for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('AI generation timed out.');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), PER_MODEL_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), Math.min(remaining, PER_MODEL_TIMEOUT_MS));
     try {
       const response = await ai.models.generateContent({
         ...params,
@@ -81,7 +85,7 @@ export function geminiErrorMessage(error: unknown): string {
   if (/503|unavailable|overloaded|high demand/i.test(message)) {
     return 'The AI model is temporarily busy. Please try again in a moment.';
   }
-  if (/abort|timeout/i.test(message)) {
+  if (/504|deadline|abort|timed?\s*out/i.test(message)) {
     return 'The AI service took too long to respond. Please try again.';
   }
   if (/401|403|api key|permission/i.test(message)) {

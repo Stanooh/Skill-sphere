@@ -8,6 +8,7 @@ import type { Workshop } from '@/types';
 
 export function PublicWorkshopsPage() {
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export function PublicWorkshopsPage() {
         setWorkshops(data);
         setLoading(false);
       }
-    });
+    }).catch(() => { if (active) { setFailed(true); setLoading(false); } });
     return () => {
       active = false;
     };
@@ -28,7 +29,7 @@ export function PublicWorkshopsPage() {
       title="Workshops"
       description="Upcoming and past workshops led by our mentors. Sign up to register and attend."
     >
-      {loading ? (
+      {failed ? <p role="alert">Could not load workshops. Please refresh to try again.</p> : loading ? (
         <div className="card p-12 text-center text-sm text-ink-300">Loading workshops...</div>
       ) : workshops.length === 0 ? (
         <div className="card p-12 text-center text-sm text-ink-300">No public workshops available at this time.</div>

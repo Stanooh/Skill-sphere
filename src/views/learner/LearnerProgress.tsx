@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
@@ -22,45 +22,43 @@ import {
   subscribeToRoadmapProgress,
   type LearnerProgressSummary,
 } from '@/services/roadmapProgressService';
-import { getSkillsByIds } from '@/services/dataService';
+import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 
 export function LearnerProgressPage() {
+  const catalogue = useSkillCatalogue();
   const { user } = useAuth();
   const [summary, setSummary] = useState<LearnerProgressSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadSummary = useCallback(async () => {
-    if (!user) return;
-    const data = await getLearnerProgressSummary(user.id);
-    setSummary(data);
-    setLoading(false);
-  }, [user]);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
     const run = async () => {
-      const data = await getLearnerProgressSummary(user.id);
-      if (!active) return;
-      setSummary(data);
-      setLoading(false);
+      try {
+        const data = await getLearnerProgressSummary(user.id);
+        if (active) { setSummary(data); setLoadError(false); }
+      } catch {
+        if (active) setLoadError(true);
+      } finally { if (active) setLoading(false); }
     };
     void run();
 
     const unsubscribe = subscribeToRoadmapProgress(user.id, () => {
-      void loadSummary();
+      void run();
     });
 
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [user, loadSummary]);
+  }, [user]);
 
   if (!user) return null;
 
   const skillMap = new Map(
-    getSkillsByIds(summary?.skills.map((s) => s.id) ?? []).map((s) => [s.id, s])
+    catalogue.map((s) => [s.id, s])
   );
 
   return (
@@ -77,7 +75,7 @@ export function LearnerProgressPage() {
         }
       />
 
-      {loading || !summary ? (
+      {loadError ? <p role="alert">Could not load your progress. Please refresh.</p> : loading || !summary ? (
         <div className="card p-12 text-center text-sm text-ink-300">Loading your progress...</div>
       ) : (
         <>
@@ -137,7 +135,10 @@ export function LearnerProgressPage() {
                     <div key={rm.id} className="border border-ink-100 rounded-xl p-4">
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="min-w-0">
-                          <Link href="/learner/roadmap" className="font-medium text-ink hover:text-brand break-words">
+                          <Link
+                            href={{ pathname: '/learner/roadmap', query: { id: rm.id } }}
+                            className="font-medium text-ink hover:text-brand break-words"
+                          >
                             {rm.title}
                           </Link>
                           <p className="text-xs text-ink-400 mt-0.5">

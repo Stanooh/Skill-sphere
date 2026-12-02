@@ -60,13 +60,13 @@ export function NotificationsPage() {
   const unreadCount = notifications.filter((notification) => !notification.read).length;
 
   const markAllRead = async () => {
-    if (!(await markAllNotificationsRead(user.id))) return;
+    if (!(await markAllNotificationsRead(user.id))) { setError('Could not mark notifications as read. Please retry.'); return; }
     setNotifications((current) => current.map((notification) => ({ ...notification, read: true })));
   };
 
-  const handleOpenNotification = (notification: Notification) => {
+  const handleOpenNotification = async (notification: Notification) => {
     if (!notification.read) {
-      void markNotificationRead(user.id, notification.id);
+      if (!await markNotificationRead(user.id, notification.id)) { setError('Could not update this notification. Please retry.'); return; }
       setNotifications((current) =>
         current.map((item) => (item.id === notification.id ? { ...item, read: true } : item))
       );

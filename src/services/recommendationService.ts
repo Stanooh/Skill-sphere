@@ -36,249 +36,63 @@ function mapRec(row: DbRecommendation): StudentRecommendation {
   };
 }
 
-const recCache = new Map<string, StudentRecommendation>();
-let initialLoaded = false;
+type RecommendationContent = Pick<StudentRecommendation, 'strengths' | 'technicalSkills' | 'communicationAssessment' | 'problemSolvingAssessment' | 'achievements' | 'careerAreas' | 'recommendation'>;
 
-async function syncAllRecommendations(): Promise<void> {
-  if (typeof window === 'undefined') return;
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('student_recommendations')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error || !data) return;
-  for (const row of data as DbRecommendation[]) {
-    recCache.set(row.id, mapRec(row));
-  }
-  initialLoaded = true;
-}
-
-function ensureSyncStarted() {
-  if (!initialLoaded && typeof window !== 'undefined') {
-    initialLoaded = true;
-    void syncAllRecommendations();
-  }
-}
-
-export function getRecommendationsForStudent(studentId: string): StudentRecommendation[] {
-  ensureSyncStarted();
-  return Array.from(recCache.values()).filter((r) => r.studentId === studentId);
-}
-
-export async function fetchRecommendationsForStudent(studentId: string): Promise<StudentRecommendation[]> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('student_recommendations')
-    .select('*')
-    .eq('student_id', studentId)
-    .order('created_at', { ascending: false });
-
-  if (error || !data) return getRecommendationsForStudent(studentId);
-  const list = (data as DbRecommendation[]).map(mapRec);
-  for (const item of list) recCache.set(item.id, item);
-  return list;
-}
-
-export function getRecommendationsForMentor(mentorId: string): StudentRecommendation[] {
-  ensureSyncStarted();
-  return Array.from(recCache.values()).filter((r) => r.mentorId === mentorId);
-}
-
-export async function fetchRecommendationsForMentor(mentorId: string): Promise<StudentRecommendation[]> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('student_recommendations')
-    .select('*')
-    .eq('mentor_id', mentorId)
-    .order('created_at', { ascending: false });
-
-  if (error || !data) return getRecommendationsForMentor(mentorId);
-  const list = (data as DbRecommendation[]).map(mapRec);
-  for (const item of list) recCache.set(item.id, item);
-  return list;
-}
-
-export function getAcceptedRecommendationsForStudent(studentId: string): StudentRecommendation[] {
-  ensureSyncStarted();
-  return Array.from(recCache.values()).filter(
-    (r) => r.studentId === studentId && r.studentApprovalStatus === 'accepted'
-  );
-}
-
-export async function fetchAcceptedRecommendationsForStudent(studentId: string): Promise<StudentRecommendation[]> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('student_recommendations')
-    .select('*')
-    .eq('student_id', studentId)
-    .eq('student_approval_status', 'accepted')
-    .neq('admin_action', 'hidden')
-    .order('created_at', { ascending: false });
-
-  if (error || !data) return getAcceptedRecommendationsForStudent(studentId);
-  const list = (data as DbRecommendation[]).map(mapRec);
-  for (const item of list) recCache.set(item.id, item);
-  return list;
-}
-
-export function getAllRecommendations(): StudentRecommendation[] {
-  ensureSyncStarted();
-  return Array.from(recCache.values());
-}
-
-export async function fetchAllRecommendations(): Promise<StudentRecommendation[]> {
-  await syncAllRecommendations();
-  return getAllRecommendations();
-}
-
-export function createRecommendation(
-  data: Omit<StudentRecommendation, 'id' | 'createdAt' | 'updatedAt' | 'studentApprovalStatus'>
-): StudentRecommendation | { error: string } {
-  const tempId = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const now = new Date().toISOString();
-
-  const newRec: StudentRecommendation = {
-    ...data,
-    id: tempId,
-    studentApprovalStatus: 'pending',
-    createdAt: now,
-    updatedAt: now,
+function contentValues(data: RecommendationContent) {
+  return {
+    strengths: data.strengths, technical_skills: data.technicalSkills,
+    communication_assessment: data.communicationAssessment, problem_solving_assessment: data.problemSolvingAssessment,
+    achievements: data.achievements, career_areas: data.careerAreas, recommendation: data.recommendation,
   };
-
-  recCache.set(newRec.id, newRec);
-
-  if (typeof window !== 'undefined') {
-    const supabase = createClient();
-    void (async () => {
-      try {
-        const { data: inserted, error } = await supabase
-          .from('student_recommendations')
-          .insert({
-            mentor_id: data.mentorId,
-            student_id: data.studentId,
-            strengths: data.strengths,
-            technical_skills: data.technicalSkills,
-            communication_assessment: data.communicationAssessment,
-            problem_solving_assessment: data.problemSolvingAssessment,
-            achievements: data.achievements,
-            career_areas: data.careerAreas,
-            recommendation: data.recommendation,
-            student_approval_status: 'pending',
-            admin_action: 'none',
-          })
-          .select('*')
-          .single();
-
-        if (inserted && !error) {
-          recCache.delete(tempId);
-          recCache.set(inserted.id, mapRec(inserted as DbRecommendation));
-        }
-      } catch (err) {
-        console.error('[recommendationService] createRecommendation error:', err);
-      }
-    })();
-  }
-
-  return newRec;
 }
 
-export function updateRecommendation(
-  recId: string,
-  mentorId: string,
-  updates: Partial<Omit<StudentRecommendation, 'id' | 'mentorId' | 'studentId' | 'createdAt'>>
-): StudentRecommendation | { error: string } {
-  const existing = recCache.get(recId);
-  if (!existing) {
-    return { error: 'Recommendation not found.' };
-  }
-
-  const updated: StudentRecommendation = {
-    ...existing,
-    ...updates,
-    updatedAt: new Date().toISOString(),
-  };
-
-  recCache.set(recId, updated);
-
-  if (typeof window !== 'undefined') {
-    const supabase = createClient();
-    void supabase
-      .from('student_recommendations')
-      .update({
-        strengths: updated.strengths,
-        technical_skills: updated.technicalSkills,
-        communication_assessment: updated.communicationAssessment,
-        problem_solving_assessment: updated.problemSolvingAssessment,
-        achievements: updated.achievements,
-        career_areas: updated.careerAreas,
-        recommendation: updated.recommendation,
-        updated_at: updated.updatedAt,
-      })
-      .eq('id', recId)
-      .eq('mentor_id', mentorId);
-  }
-
-  return updated;
+async function listRecommendations(column?: 'student_id' | 'mentor_id', id?: string) {
+  let query = createClient().from('student_recommendations').select('*');
+  if (column && id) query = query.eq(column, id);
+  const { data, error } = await query.order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(mapRec);
 }
 
-export function withdrawRecommendation(recId: string, mentorId: string): boolean {
-  recCache.delete(recId);
+export const fetchRecommendationsForMentor = (id: string) => listRecommendations('mentor_id', id);
+export const fetchRecommendationsForStudent = (id: string) => listRecommendations('student_id', id);
+export const fetchAllRecommendations = () => listRecommendations();
 
-  if (typeof window !== 'undefined') {
-    const supabase = createClient();
-    void supabase
-      .from('student_recommendations')
-      .delete()
-      .eq('id', recId)
-      .eq('mentor_id', mentorId);
-  }
-
-  return true;
+export async function createRecommendation(data: RecommendationContent & { mentorId: string; studentId: string }) {
+  const { data: row, error } = await createClient().from('student_recommendations')
+    .insert({ mentor_id: data.mentorId, student_id: data.studentId, ...contentValues(data) }).select('*').single();
+  if (error) throw new Error(error.message);
+  return mapRec(row);
 }
 
-export function adminDeleteRecommendation(recId: string): boolean {
-  recCache.delete(recId);
+export async function updateRecommendation(id: string, mentorId: string, data: RecommendationContent, expectedUpdate: string) {
+  const { data: row, error } = await createClient().from('student_recommendations').update(contentValues(data))
+    .eq('id', id).eq('mentor_id', mentorId).eq('updated_at', expectedUpdate).select('*').single();
+  if (error) throw new Error(error.code === 'PGRST116' ? 'This recommendation changed. Refresh before editing it again.' : error.message);
+  return mapRec(row);
+}
 
-  if (typeof window !== 'undefined') {
-    const supabase = createClient();
-    void supabase
-      .from('student_recommendations')
-      .delete()
-      .eq('id', recId);
-  }
+export async function withdrawRecommendation(id: string, mentorId: string) {
+  const { error } = await createClient().from('student_recommendations').delete()
+    .eq('id', id).eq('mentor_id', mentorId).select('id').single();
+  if (error) throw new Error(error.message);
+}
 
-  return true;
+export async function adminDeleteRecommendation(id: string, note: string) {
+  const { error } = await createClient().rpc('admin_remove_recommendation', { p_id: id, p_note: note });
+  if (error) throw new Error(error.message);
 }
 
 export async function updateStudentApproval(
-  recId: string,
-  studentId: string,
-  status: RecommendationApprovalStatus
-): Promise<StudentRecommendation | { error: string }> {
-  const existing = recCache.get(recId);
-  if (existing) {
-    existing.studentApprovalStatus = status;
-    existing.updatedAt = new Date().toISOString();
-  }
-
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('student_recommendations')
-    .update({
-      student_approval_status: status,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', recId)
-    .eq('student_id', studentId)
-    .select('*')
-    .single();
-
-  if (error || !data) {
-    return { error: error?.message || 'Failed to update approval status.' };
-  }
-
-  const mapped = mapRec(data as DbRecommendation);
-  recCache.set(mapped.id, mapped);
-  return mapped;
+  id: string,
+  status: Exclude<RecommendationApprovalStatus, 'pending'>,
+  expectedUpdate: string,
+): Promise<StudentRecommendation | null> {
+  const { data: row, error } = await createClient().rpc('respond_to_student_recommendation', {
+    p_recommendation_id: id,
+    p_decision: status,
+    p_expected_updated_at: expectedUpdate,
+  }).maybeSingle<DbRecommendation>();
+  if (error) throw new Error(error.message);
+  return row ? mapRec(row) : null;
 }

@@ -51,7 +51,7 @@ function DashboardPreview() {
     <div className="rounded-[24px] border border-ink-200 bg-ink p-5 shadow-card">
       <div className="mb-5 flex items-center justify-between border-b border-ink-200 pb-4">
         <div>
-          <p className="text-xs text-ink-400">Learner Dashboard</p>
+          <p className="text-xs text-ink-400">Example learner dashboard</p>
           <p className="mt-1 font-semibold text-ink-50">Continue your learning</p>
         </div>
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-900 text-brand">
@@ -106,6 +106,7 @@ function MentorPreview() {
               className="h-13 w-13 rounded-full"
             />
             <div>
+              <p className="text-xs text-ink-400">Example mentor profile</p>
               <p className="font-semibold text-ink-50">Sarah Wanjiku</p>
               <p className="text-sm text-ink-400">Senior Frontend Engineer</p>
             </div>

@@ -31,13 +31,16 @@ function LearnerSessionsInner() {
   const [tabOverride, setTabOverride] = useState<string | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const loadSessions = useCallback(async () => {
     if (!user) return;
-    const data = await getSessionsForLearner(user.id);
-    setSessions(data);
-    setLoading(false);
+    try {
+      setSessions(await getSessionsForLearner(user.id));
+      setLoadError(false);
+    } catch { setLoadError(true); }
+    finally { setLoading(false); }
   }, [user]);
 
   useEffect(() => {
@@ -58,6 +61,7 @@ function LearnerSessionsInner() {
   }, [user, loadSessions]);
 
   if (!user) return null;
+  if (loadError) return <DashboardLayout><p role="alert">Could not load sessions. <button onClick={loadSessions}>Retry</button></p></DashboardLayout>;
 
   const handleCancel = async (sessionId: string) => {
     setCancellingId(sessionId);
@@ -170,14 +174,14 @@ function LearnerSessionsInner() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {session.status === 'pending' && (
+                    {(session.status === 'pending' || session.status === 'accepted') && (
                       <Button
                         size="sm"
                         variant="secondary"
                         disabled={cancellingId === session.id}
                         onClick={() => handleCancel(session.id)}
                       >
-                        <X className="w-4 h-4" /> Cancel Request
+                        <X className="w-4 h-4" /> {session.status === 'pending' ? 'Cancel Request' : 'Cancel Session'}
                       </Button>
                     )}
                     {session.status === 'accepted' && (

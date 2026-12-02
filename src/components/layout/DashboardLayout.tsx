@@ -98,6 +98,7 @@ export function DashboardLayout({ children, title, restricted = false }: { child
   const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
   const [notifOpenPath, setNotifOpenPath] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notificationError, setNotificationError] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const mobileOpen = mobileOpenPath === pathname;
@@ -119,7 +120,7 @@ export function DashboardLayout({ children, title, restricted = false }: { child
     .sort((a, b) => b.to.length - a.to.length)[0]?.to;
   const roleLabel = user?.role === 'learner' ? 'Learner' : user?.role === 'mentor' ? 'Mentor' : 'Admin';
   const roleBase = user?.role === 'learner' ? '/learner' : user?.role === 'mentor' ? '/mentor' : '/admin/dashboard';
-  const profileHref = restricted ? '/mentor/account' : `${roleBase}/profile`;
+  const profileHref = restricted ? '/mentor/account' : user?.role === 'admin' ? '/admin/settings' : `${roleBase}/profile`;
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -127,8 +128,10 @@ export function DashboardLayout({ children, title, restricted = false }: { child
     if (!user) return;
     let active = true;
     const load = async () => {
-      const next = await getNotifications(user.id);
-      if (active) setNotifications(next);
+      try {
+        const next = await getNotifications(user.id);
+        if (active) { setNotifications(next); setNotificationError(false); }
+      } catch { if (active) setNotificationError(true); }
     };
     void load();
     const unsubscribe = subscribeToNotifications(user.id, () => {
@@ -183,7 +186,7 @@ export function DashboardLayout({ children, title, restricted = false }: { child
     void markAllNotificationsRead(user.id).then((ok) => {
       if (ok) {
         setNotifications((current) => current.map((n) => ({ ...n, read: true })));
-      }
+      } else setNotificationError(true);
     });
   };
 
@@ -313,16 +316,18 @@ export function DashboardLayout({ children, title, restricted = false }: { child
                     </div>
                   </div>
                   <div className="max-h-[65dvh] sm:max-h-80 overflow-y-auto scrollbar-thin">
-                    {notifications.length === 0 ? (
+                    {notificationError ? (
+                      <p role="alert" className="px-4 py-6 text-sm text-center">Could not update notifications. Open the inbox to retry.</p>
+                    ) : notifications.length === 0 ? (
                       <p className="px-4 py-6 text-sm text-ink-400 text-center">No notifications</p>
                     ) : (
                       notifications.map((n) => (
                         <button
                           key={n.id}
                           type="button"
-                          onClick={() => {
+                          onClick={async () => {
                             if (!n.read && user) {
-                              void markNotificationRead(user.id, n.id);
+                              if (!await markNotificationRead(user.id, n.id)) { setNotificationError(true); return; }
                               setNotifications((current) => current.map((item) => item.id === n.id ? { ...item, read: true } : item));
                             }
                             closeNotif();
@@ -391,10 +396,11 @@ export function RoleGuard({
   role: 'learner' | 'mentor' | 'admin';
   children: ReactNode;
 }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
+    if (loading) return;
     if (!user) {
       router.replace('/login');
       return;
@@ -410,7 +416,7 @@ export function RoleGuard({
 
       router.replace(base);
     }
-  }, [user, role, router]);
+  }, [loading, user, role, router]);
 
   if (!user || user.role !== role) {
     return null;

@@ -21,13 +21,16 @@ function MentorRequestsInner() {
 
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
 
   const loadRequests = useCallback(async () => {
     if (!user) return;
-    const data = await getSessionsForMentor(user.id);
-    setSessions(data);
-    setLoading(false);
+    try {
+      setSessions(await getSessionsForMentor(user.id));
+      setLoadError(false);
+    } catch { setLoadError(true); }
+    finally { setLoading(false); }
   }, [user]);
 
   useEffect(() => {
@@ -48,6 +51,7 @@ function MentorRequestsInner() {
   }, [user, loadRequests]);
 
   if (!user) return null;
+  if (loadError) return <DashboardLayout><p role="alert">Could not load requests. <button onClick={loadRequests}>Retry</button></p></DashboardLayout>;
 
   const pending = sessions.filter((s) => s.status === 'pending');
   const referencedSession = targetRequestId

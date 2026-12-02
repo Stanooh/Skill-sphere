@@ -39,6 +39,7 @@ export function LearnerMentorDetailPage({ publicView = false }: { publicView?: b
   );
   const [mentor, setMentor] = useState<Mentor | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saved, setSaved] = useState(false);
   const [savingBookmark, setSavingBookmark] = useState(false);
   const [activeSession, setActiveSession] = useState<Session | null>(null);
@@ -63,15 +64,20 @@ export function LearnerMentorDetailPage({ publicView = false }: { publicView?: b
       setMentor(nextMentor);
       setSaved(isSaved);
       setActiveSession(existingSession);
+      setLoadError(false);
       setLoading(false);
     };
-    void load();
+    void load().catch(() => { if (active) setLoadError(true); });
     return () => {
       active = false;
     };
   }, [id, user]);
 
   if ((!publicView && !user) || !id) return null;
+  if (loadError) {
+    const message = <p role="alert">Could not load the mentor profile. Please refresh to try again.</p>;
+    return publicView ? <PublicBrowseLayout title="Mentor Profile">{message}</PublicBrowseLayout> : <DashboardLayout>{message}</DashboardLayout>;
+  }
 
   if (loading) {
     const loadingView = <div className="py-20 text-center text-ink-400">Loading mentor profile...</div>;
@@ -375,12 +381,7 @@ export function LearnerMentorDetailPage({ publicView = false }: { publicView?: b
           <MentorRatingSection
             mentorId={mentor.user.id}
             mentorName={mentor.user.name}
-            onRatingUpdated={(summary) =>
-              setRatingSummary({
-                averageRating: summary.averageRating,
-                totalReviews: summary.totalReviews,
-              })
-            }
+            onRatingUpdated={setRatingSummary}
           />
         </div>
 

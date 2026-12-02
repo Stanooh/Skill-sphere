@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -11,8 +11,6 @@ import {
   Briefcase,
   Star,
   Mail,
-  CheckCircle2,
-  Award,
   Layers,
   Sparkles,
 } from 'lucide-react';
@@ -20,13 +18,11 @@ import { PublicBrowseLayout } from '@/components/layout/PublicBrowseLayout';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { getTalentProfileById, getTalentProfileByIdAsync } from '@/services/talentService';
+import { fetchTalentProfiles } from '@/services/talentService';
 import { createEmployerContactRequest } from '@/services/contactRequestService';
-import { getAcceptedRecommendationsForStudent } from '@/services/recommendationService';
-import { getUserById, getMentorProfile, getRoadmap } from '@/services/dataService';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import type { SkillLevel, TalentProfile, StudentRecommendation } from '@/types';
+import type { SkillLevel, TalentProfile } from '@/types';
 
 const levelColors: Record<SkillLevel, 'gray' | 'green' | 'amber' | 'brand'> = {
   beginner: 'gray',
@@ -36,27 +32,18 @@ const levelColors: Record<SkillLevel, 'gray' | 'green' | 'amber' | 'brand'> = {
 };
 
 export function TalentProfilePage({ studentId }: { studentId: string }) {
-  const [talent, setTalent] = useState<TalentProfile | null>(() => getTalentProfileById(studentId) || null);
-  const [recommendations, setRecommendations] = useState<StudentRecommendation[]>([]);
-  const [loading, setLoading] = useState(!talent);
-  const roadmap = useMemo(() => getRoadmap(studentId), [studentId]);
-
+  const [result, setResult] = useState<{ id: string; talent: TalentProfile | null; error?: string } | null>(null);
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      getTalentProfileByIdAsync(studentId),
-      getAcceptedRecommendationsForStudent(studentId),
-    ]).then(([profileData, recsData]) => {
-      if (active) {
-        if (profileData) setTalent(profileData);
-        setRecommendations(recsData);
-        setLoading(false);
-      }
-    });
-    return () => {
-      active = false;
-    };
+    fetchTalentProfiles(studentId).then((rows) => {
+      if (active) setResult({ id: studentId, talent: rows[0] ?? null });
+    }).catch(() => { if (active) setResult({ id: studentId, talent: null, error: 'Could not load this profile. Please try again.' }); });
+    return () => { active = false; };
   }, [studentId]);
+  const loading = result?.id !== studentId;
+  const talent = result?.talent;
+  const recommendations = talent?.endorsements ?? [];
+  const mentors = [...new Map(recommendations.map((rec) => [rec.mentorId, rec])).values()];
 
   const { user } = useAuth();
   const { show } = useToast();
@@ -84,6 +71,7 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
     );
   }
 
+  if (result?.error) return <PublicBrowseLayout title="Candidate Profile" description={result.error}><Link href="/talent">Back to candidates</Link></PublicBrowseLayout>;
   if (!talent) {
     return (
       <PublicBrowseLayout
@@ -148,7 +136,6 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
     setMessage('');
   };
 
-  const completedMilestones = roadmap?.milestones.filter((m) => m.completed) || [];
 
   return (
     <PublicBrowseLayout
@@ -200,12 +187,6 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
                 <Target className="w-4 h-4 text-brand" /> {talent.profile.learningGoal}
               </span>
             </div>
-            {talent.profile.targetTimeframe && (
-              <div>
-                <span className="text-xs text-ink-400 block">Target Timeline</span>
-                <span className="text-ink mt-0.5 block">{talent.profile.targetTimeframe}</span>
-              </div>
-            )}
             {talent.profile.education && (
               <div>
                 <span className="text-xs text-ink-400 block">Education</span>
@@ -215,27 +196,21 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
                 </span>
               </div>
             )}
-            <div>
-              <span className="text-xs text-ink-400 block">Weekly Commitment</span>
-              <span className="text-ink mt-0.5 block">
-                {talent.profile.availableHoursPerWeek} hours / week
-              </span>
-            </div>
           </div>
 
           {/* Endorsing Mentors */}
-          {talent.approvedMentors.length > 0 && (
+          {mentors.length > 0 && (
             <div className="card p-5 space-y-3">
               <h3 className="font-semibold text-ink text-sm uppercase tracking-wider text-ink-400 flex items-center gap-1.5">
                 <Briefcase className="w-4 h-4 text-brand" /> Mentored By
               </h3>
               <div className="space-y-2.5">
-                {talent.approvedMentors.map((m) => (
-                  <div key={m.user.id} className="flex items-center gap-3">
-                    {m.user.avatar && (
+                {mentors.map((m) => (
+                  <div key={m.mentorId} className="flex items-center gap-3">
+                    {m.mentorAvatar && (
                       <Image
-                        src={m.user.avatar}
-                        alt={m.user.name}
+                        src={m.mentorAvatar}
+                        alt={m.mentorName ?? 'Mentor'}
                         width={32}
                         height={32}
                         unoptimized
@@ -243,9 +218,9 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
                       />
                     )}
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-ink truncate">{m.user.name}</p>
+                      <p className="text-xs font-semibold text-ink truncate">{m.mentorName ?? 'Mentor'}</p>
                       <p className="text-[11px] text-ink-400 truncate">
-                        {m.profile.professionalTitle}
+                        {m.professionalTitle}
                       </p>
                     </div>
                   </div>
@@ -261,7 +236,7 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
           <div className="card p-6">
             <h2 className="text-lg font-bold text-ink mb-3">Professional Summary</h2>
             <p className="text-sm text-ink-400 leading-relaxed whitespace-pre-line">
-              {talent.profile.bio || 'Passionate learner focused on modern software engineering.'}
+              {talent.profile.bio || 'No biography provided.'}
             </p>
           </div>
 
@@ -307,8 +282,7 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
             ) : (
               <div className="space-y-5">
                 {recommendations.map((rec) => {
-                  const mentor = getUserById(rec.mentorId);
-                  const mentorProfile = getMentorProfile(rec.mentorId);
+
                   return (
                     <div
                       key={rec.id}
@@ -316,10 +290,10 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
-                          {mentor?.avatar && (
+                          {rec.mentorAvatar && (
                             <Image
-                              src={mentor.avatar}
-                              alt={mentor.name}
+                              src={rec.mentorAvatar}
+                              alt={rec.mentorName ?? 'Mentor'}
                               width={40}
                               height={40}
                               unoptimized
@@ -328,10 +302,10 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
                           )}
                           <div>
                             <p className="font-semibold text-ink text-sm">
-                              {mentor?.name ?? 'Verified Mentor'}
+                              {rec.mentorName ?? 'Verified Mentor'}
                             </p>
                             <p className="text-xs text-brand">
-                              {mentorProfile?.professionalTitle ?? 'Industry Mentor'}
+                              {rec.professionalTitle ?? 'Industry Mentor'}
                             </p>
                           </div>
                         </div>
@@ -380,28 +354,6 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
             )}
           </div>
 
-          {/* Learning Milestones & Achievements */}
-          {completedMilestones.length > 0 && (
-            <div className="card p-6">
-              <h2 className="text-lg font-bold text-ink mb-3 flex items-center gap-2">
-                <Award className="w-5 h-5 text-brand" /> Completed Learning Milestones
-              </h2>
-              <div className="space-y-2.5 mt-4">
-                {completedMilestones.map((m) => (
-                  <div
-                    key={m.id}
-                    className="p-3 rounded-lg bg-ink-100 border border-ink-200 flex items-start gap-3"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-sm font-semibold text-ink">{m.title}</p>
-                      <p className="text-xs text-ink-400">{m.description}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 

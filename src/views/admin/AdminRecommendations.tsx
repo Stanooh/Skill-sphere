@@ -17,73 +17,56 @@ import {
   Search,
 } from 'lucide-react';
 import {
-  getAllRecommendations,
+  fetchAllRecommendations,
   adminDeleteRecommendation,
 } from '@/services/recommendationService';
 import {
   getAllEmployerContactRequests,
 } from '@/services/contactRequestService';
 import {
-  recordAdminAction,
   getAdminActionLogs,
 } from '@/services/adminLogService';
-import {
-  getUserById,
-  updateLearnerProfile,
-} from '@/services/dataService';
+import { fetchProfileIdentities } from '@/services/dataService';
+import { fetchTalentProfiles } from '@/services/talentService';
 import { createClient } from '@/lib/supabase/client';
-import type { StudentRecommendation, AdminActionLog, EmployerContactRequest, LearnerProfile } from '@/types';
-import { useAuth } from '@/context/AuthContext';
+import type { StudentRecommendation, AdminActionLog, EmployerContactRequest, TalentProfile } from '@/types';
 import { useToast } from '@/context/ToastContext';
 
 export function AdminRecommendationsPage() {
-  const { user } = useAuth();
   const { show } = useToast();
 
   const [activeTab, setActiveTab] = useState<'recs' | 'profiles' | 'contacts' | 'logs'>('recs');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
+  const [identities, setIdentities] = useState(new Map<string, { name: string; avatar?: string }>());
   const [recommendations, setRecommendations] = useState<StudentRecommendation[]>([]);
   const [contacts, setContacts] = useState<EmployerContactRequest[]>([]);
   const [adminLogs, setAdminLogs] = useState<AdminActionLog[]>([]);
-  const [visibleLearners, setVisibleLearners] = useState<LearnerProfile[]>([]);
+  const [visibleLearners, setVisibleLearners] = useState<TalentProfile[]>([]);
 
   // Moderation modal state
   const [selectedRecToDelete, setSelectedRecToDelete] = useState<StudentRecommendation | null>(null);
   const [deletionNote, setDeletionNote] = useState('');
 
   const loadData = useCallback(async () => {
-    const supabase = createClient();
-    const [recs, reqs, logs, lpRes] = await Promise.all([
-      getAllRecommendations(),
+    const [recs, reqs, logs, published] = await Promise.all([
+      fetchAllRecommendations(),
       getAllEmployerContactRequests(),
       getAdminActionLogs(),
-      supabase.from('learner_profiles').select('*').eq('employer_visibility', true),
+      fetchTalentProfiles(),
     ]);
 
+    setIdentities(await fetchProfileIdentities([
+      ...recs.flatMap((r) => [r.studentId, r.mentorId]), ...reqs.map((r) => r.learnerId),
+    ]));
     setRecommendations(recs);
     setContacts(reqs);
     setAdminLogs(logs);
 
-    if (lpRes.data) {
-      setVisibleLearners(
-        lpRes.data.map((row) => ({
-          id: row.id,
-          userId: row.user_id,
-          bio: row.bio || '',
-          location: row.location || '',
-          education: row.education || '',
-          learningGoal: row.learning_goal || '',
-          targetTimeframe: row.target_timeframe || '',
-          availableHoursPerWeek: row.available_hours_per_week || 0,
-          skillIds: row.skill_ids || [],
-          skillLevels: row.skill_levels || {},
-          profileComplete: row.profile_complete,
-          employerVisibility: row.employer_visibility,
-        }))
-      );
-    }
+    setVisibleLearners(published);
+    setLoadError(false);
     setLoading(false);
   }, []);
 
@@ -92,57 +75,43 @@ export function AdminRecommendationsPage() {
     const run = async () => {
       await loadData();
     };
-    if (active) void run();
+    void run().catch(() => { if (active) setLoadError(true); });
     return () => {
       active = false;
     };
-  }, [loadData]);
+  }, [loadData, show]);
 
-  const acceptedCount = recommendations.filter((r) => r.studentApprovalStatus === 'accepted').length;
+  const publishedCount = visibleLearners.reduce((sum, learner) => sum + learner.endorsements.length, 0);
   const pendingCount = recommendations.filter((r) => r.studentApprovalStatus === 'pending').length;
 
   const handleConfirmDeleteRec = async () => {
     if (!selectedRecToDelete) return;
-    const ok = await adminDeleteRecommendation(selectedRecToDelete.id);
-    if (ok) {
-      if (user) {
-        await recordAdminAction({
-          adminId: user.id,
-          action: 'Removed Inappropriate Mentor Recommendation',
-          targetId: selectedRecToDelete.id,
-          targetType: 'recommendation',
-          note: deletionNote || 'Removed for policy violation / inappropriate content',
-        });
-      }
+    try {
+      await adminDeleteRecommendation(selectedRecToDelete.id, deletionNote.trim() || 'Removed for policy violation / inappropriate content');
       show('Recommendation removed and moderation log recorded.', 'success');
       setSelectedRecToDelete(null);
       setDeletionNote('');
-      await loadData();
+      await loadData().catch(() => { setLoadError(true); });
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Moderation failed.', 'error');
     }
   };
 
   const handleRevokeVisibility = async (studentId: string, studentName: string) => {
     const supabase = createClient();
-    await supabase.from('learner_profiles').update({ employer_visibility: false }).eq('user_id', studentId);
-    updateLearnerProfile(studentId, { employerVisibility: false });
-    if (user) {
-      await recordAdminAction({
-        adminId: user.id,
-        action: 'Revoked Public Employer Visibility',
-        targetId: studentId,
-        targetType: 'profile',
-        note: `Visibility revoked for ${studentName} upon review/complaint.`,
-      });
-    }
+    const { error } = await supabase.rpc('admin_revoke_talent_visibility', { p_student_id: studentId });
+    if (error) { show('Could not revoke visibility.', 'error'); return; }
     show(`Public employer visibility revoked for ${studentName}.`, 'info');
-    await loadData();
+    await loadData().catch(() => { setLoadError(true); });
   };
+
+  if (loadError) return <DashboardLayout><p role="alert">Could not load moderation data. <button onClick={() => void loadData().catch(() => show('Could not refresh moderation data.', 'error'))}>Retry</button></p></DashboardLayout>;
 
   const filteredRecs = recommendations.filter((r) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
-    const mentor = getUserById(r.mentorId);
-    const student = getUserById(r.studentId);
+    const mentor = identities.get(r.mentorId);
+    const student = identities.get(r.studentId);
     return (
       mentor?.name.toLowerCase().includes(q) ||
       student?.name.toLowerCase().includes(q) ||
@@ -166,7 +135,7 @@ export function AdminRecommendationsPage() {
         />
         <StatCard
           label="Publicly Displayed"
-          value={acceptedCount}
+          value={publishedCount}
           icon={<CheckCircle2 className="w-5 h-5 text-emerald-400" />}
           sublabel={`${pendingCount} pending review`}
         />
@@ -251,8 +220,8 @@ export function AdminRecommendationsPage() {
               ) : (
                 <div className="space-y-3">
                   {filteredRecs.map((rec) => {
-                    const mentor = getUserById(rec.mentorId);
-                    const student = getUserById(rec.studentId);
+                    const mentor = identities.get(rec.mentorId);
+                    const student = identities.get(rec.studentId);
                     return (
                       <div key={rec.id} className="card p-5">
                         <div className="flex items-start justify-between gap-4">
@@ -319,11 +288,10 @@ export function AdminRecommendationsPage() {
               {visibleLearners.length === 0 ? (
                 <div className="card p-12 text-center text-ink-300">No public profiles listed.</div>
               ) : (
-                visibleLearners.map((learner) => {
-                  const student = getUserById(learner.userId);
+                visibleLearners.map(({user: student, profile: learner}) => {
                   return (
                     <div
-                      key={learner.id}
+                      key={student.id}
                       className="card p-5 flex items-center justify-between gap-4"
                     >
                       <div className="flex items-center gap-3">
@@ -343,7 +311,7 @@ export function AdminRecommendationsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => handleRevokeVisibility(learner.userId, student?.name || 'Learner')}
+                          onClick={() => handleRevokeVisibility(student.id, student.name)}
                         >
                           <EyeOff className="w-4 h-4 mr-1 text-amber-400" />
                           Revoke Visibility
@@ -363,7 +331,7 @@ export function AdminRecommendationsPage() {
                 <div className="card p-12 text-center text-ink-300">No employer inquiries recorded yet.</div>
               ) : (
                 contacts.map((req) => {
-                  const student = getUserById(req.learnerId);
+                  const student = identities.get(req.learnerId);
                   return (
                     <div key={req.id} className="card p-5 space-y-2">
                       <div className="flex items-center justify-between text-xs text-ink-300">

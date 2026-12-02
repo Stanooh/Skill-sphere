@@ -45,12 +45,12 @@ export async function createEmployerContactRequest(input: {
   companyName: string;
   reason?: string;
   message: string;
-}): Promise<EmployerContactRequest> {
+}): Promise<void> {
   const supabase = createClient();
   const { data: authData } = await supabase.auth.getUser();
   const senderUserId = authData.user?.id ?? null;
 
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from('employer_contact_requests')
     .insert({
       learner_id: input.learnerId,
@@ -62,16 +62,13 @@ export async function createEmployerContactRequest(input: {
       message: input.message.trim(),
       sender_user_id: senderUserId,
       status: 'pending',
-    })
-    .select('*')
-    .single();
+    });
 
-  if (error || !data) {
+  if (error) {
     console.error('[contactRequestService] createEmployerContactRequest error:', error);
     throw new Error(error?.message || 'Could not send contact request. This learner may not be eligible.');
   }
 
-  return mapContactRequest(data as DbContactRequest);
 }
 
 export async function getEmployerContactRequestsForLearner(learnerId: string): Promise<EmployerContactRequest[]> {
@@ -83,8 +80,7 @@ export async function getEmployerContactRequestsForLearner(learnerId: string): P
     .order('created_at', { ascending: false });
 
   if (error || !data) {
-    console.error('[contactRequestService] getEmployerContactRequestsForLearner error:', error);
-    return [];
+    throw new Error(error?.message || 'Could not load your contact requests.');
   }
 
   return (data as DbContactRequest[]).map(mapContactRequest);
@@ -98,97 +94,40 @@ export async function getAllEmployerContactRequests(): Promise<EmployerContactRe
     .order('created_at', { ascending: false });
 
   if (error || !data) {
-    console.error('[contactRequestService] getAllEmployerContactRequests error:', error);
-    return [];
+    throw new Error(error?.message || 'Could not load employer contact requests.');
   }
 
   return (data as DbContactRequest[]).map(mapContactRequest);
 }
 
-export async function updateContactRequestStatus(
-  requestId: string,
-  status: EmployerContactRequest['status']
-): Promise<EmployerContactRequest> {
+export async function closeContactRequest(requestId: string): Promise<EmployerContactRequest> {
   const supabase = createClient();
   const { data, error } = await supabase
     .from('employer_contact_requests')
-    .update({ status })
+    .update({ status: 'closed' })
     .eq('id', requestId)
     .select('*')
     .single();
 
   if (error || !data) {
-    console.error('[contactRequestService] updateContactRequestStatus error:', error);
-    throw new Error(error?.message || 'Failed to update contact request status.');
+    console.error('[contactRequestService] closeContactRequest error:', error);
+    throw new Error(error?.message || 'Could not close the inquiry.');
   }
 
   return mapContactRequest(data as DbContactRequest);
 }
 
-export async function replyToContactRequest(input: {
-  requestId: string;
-  learnerId: string;
-  replyMessage: string;
-  senderUserId?: string;
-}): Promise<EmployerContactRequest> {
-  const trimmed = input.replyMessage.trim();
-  if (!trimmed) {
-    throw new Error('Please enter a reply message.');
-  }
-
-  const supabase = createClient();
-  let conversationId: string | null = null;
-
-  // If the sender is an authenticated SkillSphere user, create/reuse a conversation and send a message
-  if (input.senderUserId && input.senderUserId !== input.learnerId) {
-    const { data: existingConv } = await supabase
-      .from('conversations')
-      .select('id')
-      .eq('learner_id', input.learnerId)
-      .eq('mentor_id', input.senderUserId)
-      .maybeSingle();
-
-    if (existingConv?.id) {
-      conversationId = existingConv.id;
-    } else {
-      const { data: createdConv } = await supabase
-        .from('conversations')
-        .insert({
-          learner_id: input.learnerId,
-          mentor_id: input.senderUserId,
-          last_message_at: new Date().toISOString(),
-        })
-        .select('id')
-        .single();
-      conversationId = createdConv?.id ?? null;
-    }
-
-    if (conversationId) {
-      await supabase.from('messages').insert({
-        conversation_id: conversationId,
-        sender_id: input.learnerId,
-        content: trimmed,
-      });
-    }
-  }
-
-  const { data, error } = await supabase
-    .from('employer_contact_requests')
-    .update({
-      learner_reply: trimmed,
-      responded_at: new Date().toISOString(),
-      status: 'responded',
-      ...(conversationId ? { conversation_id: conversationId } : {}),
-    })
-    .eq('id', input.requestId)
-    .eq('learner_id', input.learnerId)
-    .select('*')
-    .single();
+export async function replyToContactRequest(requestId: string, replyMessage: string, operationId: string): Promise<EmployerContactRequest> {
+  const { data, error } = await createClient().rpc('reply_to_employer_contact_request', {
+    p_request_id: requestId,
+    p_reply: replyMessage.trim(),
+    p_operation_id: operationId,
+  }).single<DbContactRequest>();
 
   if (error || !data) {
     console.error('[contactRequestService] replyToContactRequest error:', error);
     throw new Error(error?.message || 'Failed to send reply.');
   }
 
-  return mapContactRequest(data as DbContactRequest);
+  return mapContactRequest(data);
 }

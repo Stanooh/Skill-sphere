@@ -65,17 +65,18 @@ export async function isMentorSaved(learnerId: string, mentorId: string): Promis
 
 export async function saveMentor(learnerId: string, mentorId: string): Promise<SavedMentor> {
   const supabase = createClient();
-  const { data, error } = await supabase
+  const { error: saveError } = await supabase
     .from('saved_mentors')
     .upsert(
       {
         learner_id: learnerId,
         mentor_id: mentorId,
       },
-      { onConflict: 'learner_id,mentor_id' }
-    )
-    .select('*')
-    .single();
+      { onConflict: 'learner_id,mentor_id', ignoreDuplicates: true }
+    );
+  if (saveError) throw new Error(saveError.message);
+  const { data, error } = await supabase.from('saved_mentors').select('*')
+    .eq('learner_id', learnerId).eq('mentor_id', mentorId).single();
 
   if (error || !data) {
     throw new Error(error?.message || 'Failed to save mentor.');

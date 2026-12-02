@@ -152,6 +152,8 @@ export interface Workshop {
   durationMinutes: number;
   capacity: number;
   registeredLearnerIds: string[];
+  registeredCount: number;
+  skillName?: string;
   status: WorkshopStatus;
   coverImage?: string;
   format?: WorkshopFormat;
@@ -209,10 +211,15 @@ export interface MentorRecommendation {
 }
 
 export interface TalentProfile {
-  user: User;
-  profile: LearnerProfile;
+  user: Pick<User, 'id' | 'name' | 'avatar'>;
+  profile: Pick<LearnerProfile, 'bio' | 'location' | 'education' | 'learningGoal' | 'skillLevels'>;
   skills: Skill[];
-  approvedMentors: Mentor[];
+  publishedAt: string;
+  endorsements: Array<Pick<StudentRecommendation, 'id' | 'mentorId' | 'recommendation' | 'strengths' | 'careerAreas' | 'createdAt'> & {
+    mentorName: string | null;
+    mentorAvatar: string | null;
+    professionalTitle: string;
+  }>;
 }
 
 export interface EmployerContactRequest {
@@ -286,7 +293,7 @@ export interface LearningRoadmap {
   careerPath: string;
   currentLevel: SkillLevel;
   targetTimeline: string;
-  hoursPerWeek: number;
+  hoursPerWeek?: number;
   phases: RoadmapPhase[];
   progress: number;
   createdAt: string;
@@ -467,7 +474,7 @@ export interface AdminActionLog {
   adminId: string;
   action: string;
   targetId: string;
-  targetType: 'recommendation' | 'profile' | 'contactRequest';
+  targetType: 'recommendation' | 'profile' | 'contactRequest' | 'session' | 'user';
   note?: string;
   createdAt: string;
 }

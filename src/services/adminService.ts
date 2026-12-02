@@ -117,52 +117,9 @@ export interface AdminStats {
 // ─── Platform Stats ──────────────────────────────────────────────────────────
 
 export async function getAdminStats(): Promise<AdminStats> {
-  const supabase = createClient();
-
-  const [
-    profilesRes,
-    mentorAppRes,
-    workshopsRes,
-    workshopRegsRes,
-    sessionsRes,
-    skillsRes,
-    notifsRes,
-    activatedRes,
-  ] = await Promise.all([
-    supabase.from('profiles').select('id, role', { count: 'exact' }),
-    supabase.from('mentor_applications').select('id, status, admin_approved', { count: 'exact' }),
-    supabase.from('workshops').select('id, status', { count: 'exact' }),
-    supabase.from('workshop_registrations').select('id', { count: 'exact' }),
-    supabase.from('sessions').select('id, status', { count: 'exact' }),
-    supabase.from('skills').select('id', { count: 'exact' }),
-    supabase.from('notifications').select('id', { count: 'exact' }),
-    supabase.from('mentor_profiles').select('id, activated', { count: 'exact' }),
-  ]);
-
-  const profiles = profilesRes.data ?? [];
-  const apps = mentorAppRes.data ?? [];
-  const workshops = workshopsRes.data ?? [];
-  const sessions = sessionsRes.data ?? [];
-  const activated = activatedRes.data ?? [];
-
-  return {
-    totalUsers: profiles.length,
-    totalLearners: profiles.filter((p) => p.role === 'learner').length,
-    totalMentors: profiles.filter((p) => p.role === 'mentor').length,
-    totalAdmins: profiles.filter((p) => p.role === 'admin').length,
-    activatedMentors: activated.filter((m) => m.activated).length,
-    pendingApplications: apps.filter((a) => a.status === 'pending' || (!a.admin_approved && a.status !== 'rejected')).length,
-    totalApplications: apps.length,
-    totalWorkshops: workshops.length,
-    publishedWorkshops: workshops.filter((w) => w.status === 'published').length,
-    totalWorkshopRegistrations: workshopRegsRes.count ?? 0,
-    totalSessions: sessions.length,
-    activeSessions: sessions.filter((s) => s.status === 'accepted').length,
-    completedSessions: sessions.filter((s) => s.status === 'completed').length,
-    pendingSessions: sessions.filter((s) => s.status === 'pending').length,
-    totalSkills: skillsRes.count ?? 0,
-    totalNotifications: notifsRes.count ?? 0,
-  };
+  const { data, error } = await createClient().rpc('get_admin_dashboard_stats').single<AdminStats>();
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 // ─── Users ───────────────────────────────────────────────────────────────────
@@ -176,7 +133,7 @@ export async function getAdminAllUsers(): Promise<AdminProfile[]> {
 
   if (error) {
     console.error('[adminService] getAdminAllUsers error:', error.message, error.code);
-    return [];
+    throw new Error(error.message);
   }
   return (data ?? []).map((p) => ({
     id: p.id,
@@ -190,14 +147,7 @@ export async function getAdminAllUsers(): Promise<AdminProfile[]> {
 
 export async function adminDeleteUser(userId: string): Promise<{ error: string | null }> {
   const supabase = createClient();
-  // Soft-delete: we cannot delete auth users from the client. Mark via profile update instead.
-  // Real deletion must go through a server action / Edge Function with service role.
-  // We delete the profile row which cascades to most related data via FK constraints.
-  const { error } = await supabase
-    .from('profiles')
-    .delete()
-    .eq('id', userId)
-    .neq('role', 'admin'); // Safety: never delete an admin
+  const { error } = await supabase.rpc('admin_remove_user', { p_user_id: userId });
 
   if (error) {
     console.error('[adminService] adminDeleteUser error:', error.message);
@@ -223,6 +173,8 @@ export async function getAdminMentors(): Promise<AdminMentorRow[]> {
     supabase.from('sessions').select('id, mentor_id'),
   ]);
 
+  const error = profilesRes.error ?? mentorProfilesRes.error ?? workshopsRes.error ?? sessionsRes.error;
+  if (error) throw new Error(error.message);
   const profiles = profilesRes.data ?? [];
   const mentorProfiles = mentorProfilesRes.data ?? [];
   const workshops = workshopsRes.data ?? [];
@@ -268,6 +220,8 @@ export async function getAdminLearners(): Promise<AdminLearnerRow[]> {
   ]);
 
   const profiles = profilesRes.data ?? [];
+  const error = profilesRes.error ?? learnerProfilesRes.error;
+  if (error) throw new Error(error.message);
   const learnerProfiles = learnerProfilesRes.data ?? [];
 
   return profiles.map((p) => {
@@ -294,22 +248,21 @@ export async function getAdminLearners(): Promise<AdminLearnerRow[]> {
 export async function getAdminWorkshops(): Promise<AdminWorkshopRow[]> {
   const supabase = createClient();
 
-  const [workshopsRes, registrationsRes, profilesRes] = await Promise.all([
+  const [workshopsRes, profilesRes] = await Promise.all([
     supabase
       .from('workshops')
-      .select('id, mentor_id, skill_id, title, description, date, start_time, duration_minutes, capacity, status, created_at')
+      .select('id, mentor_id, skill_id, title, description, date, start_time, duration_minutes, capacity, registered_count, status, created_at')
       .order('created_at', { ascending: false }),
-    supabase.from('workshop_registrations').select('workshop_id'),
     supabase.from('profiles').select('id, full_name').eq('role', 'mentor'),
   ]);
 
   const workshops = workshopsRes.data ?? [];
-  const registrations = registrationsRes.data ?? [];
+  const error = workshopsRes.error ?? profilesRes.error;
+  if (error) throw new Error(error.message);
   const profiles = profilesRes.data ?? [];
 
   return workshops.map((w) => {
     const mentor = profiles.find((p) => p.id === w.mentor_id);
-    const regCount = registrations.filter((r) => r.workshop_id === w.id).length;
     return {
       id: w.id,
       mentorId: w.mentor_id,
@@ -320,7 +273,7 @@ export async function getAdminWorkshops(): Promise<AdminWorkshopRow[]> {
       startTime: w.start_time ?? null,
       durationMinutes: w.duration_minutes ?? 60,
       capacity: w.capacity ?? 20,
-      registrationCount: regCount,
+      registrationCount: w.registered_count,
       status: w.status,
       skillId: w.skill_id ?? null,
       createdAt: w.created_at,
@@ -345,6 +298,8 @@ export async function getAdminSessions(): Promise<AdminSessionRow[]> {
   const sessions = sessionsRes.data ?? [];
   const profiles = profilesRes.data ?? [];
 
+  const error = sessionsRes.error ?? profilesRes.error;
+  if (error) throw new Error(error.message);
   const nameMap = new Map(profiles.map((p) => [p.id, p.full_name ?? 'Unknown']));
 
   return sessions.map((s) => ({
@@ -370,6 +325,8 @@ export async function getAdminSkills(): Promise<AdminSkillRow[]> {
     supabase.from('mentor_profiles').select('skill_ids'),
   ]);
 
+  const error = skillsRes.error ?? mentorProfilesRes.error;
+  if (error) throw new Error(error.message);
   const skills = skillsRes.data ?? [];
   const mentorProfiles = mentorProfilesRes.data ?? [];
 

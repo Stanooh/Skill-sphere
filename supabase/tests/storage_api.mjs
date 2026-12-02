@@ -1,7 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
-import { execFileSync } from 'node:child_process';
 
 const apiUrl = process.env.SUPABASE_URL ?? 'http://127.0.0.1:55421';
+if (!['127.0.0.1', 'localhost'].includes(new URL(apiUrl).hostname)) throw new Error('Use a disposable loopback Supabase instance.');
+const serviceKey = process.env.SKILLSPHERE_TEST_SERVICE_KEY;
+if (!serviceKey) throw new Error('Set the disposable project test service key.');
 const anonKey = process.env.SUPABASE_ANON_KEY ?? 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
 const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
@@ -13,9 +15,9 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-async function signUp(email, password) {
+async function signUp(email, password, role = 'mentor') {
   const supabase = client();
-  const { data, error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { role } } });
   if (error || !data.user || !data.session) throw new Error(`sign-up failed: ${error?.message ?? 'no session'}`);
   return { supabase, id: data.user.id };
 }
@@ -30,20 +32,11 @@ const userA = await signUp(`storage-a-${suffix}@example.test`, password);
 const userB = await signUp(`storage-b-${suffix}@example.test`, password);
 const admin = await signUp(`storage-admin-${suffix}@example.test`, password);
 
-const adminId = admin.id.replace(/'/g, "''");
-execFileSync('docker', [
-  'exec',
-  'supabase_db_skillsphere-disposable',
-  'psql',
-  '-U',
-  'postgres',
-  '-d',
-  'postgres',
-  '-v',
-  'ON_ERROR_STOP=1',
-  '-c',
-  `ALTER TABLE public.profiles DISABLE TRIGGER prevent_non_admin_profile_role_change; UPDATE public.profiles SET role = 'admin' WHERE id = '${adminId}'; ALTER TABLE public.profiles ENABLE TRIGGER prevent_non_admin_profile_role_change;`,
-], { stdio: 'inherit' });
+const fixtureAdmin = createClient(apiUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const removed = await fixtureAdmin.from('profiles').delete().eq('id', admin.id).select('id').single();
+if (removed.error) throw removed.error;
+const inserted = await fixtureAdmin.from('profiles').insert({ id: admin.id, full_name: 'Storage fixture admin', role: 'admin' });
+if (inserted.error) throw inserted.error;
 
 const adminSession = await admin.supabase.auth.signInWithPassword({
   email: `storage-admin-${suffix}@example.test`,

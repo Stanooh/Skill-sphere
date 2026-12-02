@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { ProgressBar, EmptyState } from '@/components/ui';
 import { MentorCard } from '@/components/mentors/MentorCard';
 import { WorkshopCard } from '@/components/workshops/WorkshopCard';
-import { getWorkshops } from '@/services/dataService';
+import { getLearnerWorkshops } from '@/services/workshopService';
 import { getSessionsForLearner } from '@/services/sessionService';
 import { getSavedMentorIds, saveMentor, unsaveMentor } from '@/services/savedMentorService';
 import { getRecommendedEligibleMentors } from '@/services/mentorProfileService';
@@ -19,12 +19,14 @@ import {
   type LearnerProgressSummary,
 } from '@/services/roadmapProgressService';
 import { useToast } from '@/context/ToastContext';
-import type { MentorRecommendation, Session } from '@/types';
+import type { MentorRecommendation, Session, Workshop } from '@/types';
 import { useEffect, useState, useCallback } from 'react';
 
 export function LearnerDashboard() {
   const { user } = useAuth();
   const { show } = useToast();
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [recommendations, setRecommendations] = useState<MentorRecommendation[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -44,26 +46,29 @@ export function LearnerDashboard() {
       getSessionsForLearner(user.id),
       getSavedMentorIds(user.id),
       getLearnerProgressSummary(user.id),
-    ]).then(([recs, sess, saved, prog]) => {
+      getLearnerWorkshops(user.id),
+    ]).then(([recs, sess, saved, prog, events]) => {
       if (!active) return;
+      setWorkshops(events.filter((w) => w.status === 'published'));
+      setState('ready');
       setRecommendations(recs);
       setSessions(sess);
       setSavedIds(new Set(saved));
       setProgressSummary(prog);
-    });
+    }).catch(() => { if (active) setState('error'); });
     const unsubscribe = subscribeToRoadmapProgress(user.id, () => {
-      void refreshProgress();
+      void refreshProgress().catch(() => { if (active) show('Could not refresh your progress.', 'error'); });
     });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [user, refreshProgress]);
+  }, [user, refreshProgress, show]);
 
   if (!user) return null;
   const latestRoadmap = progressSummary?.roadmaps[0] ?? null;
   const upcomingSessions = sessions.filter((s) => s.status === 'accepted' || s.status === 'pending');
-  const workshops = getWorkshops().filter((w) => w.status === 'published');
+  if (state !== 'ready') return <DashboardLayout><p role="status">{state === 'loading' ? 'Loading dashboard…' : 'Could not load your dashboard. Please refresh.'}</p></DashboardLayout>;
 
   const handleSaveToggle = async (mentorId: string) => {
     const wasSaved = savedIds.has(mentorId);
@@ -105,7 +110,7 @@ export function LearnerDashboard() {
               <h2 className="text-lg font-semibold text-ink mb-1">Continue your learning</h2>
               <p className="text-sm text-ink-400">{latestRoadmap.title} — {latestRoadmap.careerGoal}</p>
             </div>
-            <Link href="/learner/roadmap">
+            <Link href={{ pathname: '/learner/roadmap', query: { id: latestRoadmap.id } }}>
               <Button variant="ghost" size="sm">View roadmap <ArrowRight className="w-4 h-4" /></Button>
             </Link>
           </div>
@@ -115,7 +120,7 @@ export function LearnerDashboard() {
         <div className="card p-6 mb-8">
           <h2 className="text-lg font-semibold text-ink mb-1">Start your learning journey</h2>
           <p className="text-sm text-ink-400 mb-4">Generate a personalized roadmap based on your skills and goals.</p>
-          <Link href="/learner/roadmap"><Button>Generate Roadmap</Button></Link>
+          <Link href="/learner/roadmap/create"><Button>Generate Roadmap</Button></Link>
         </div>
       )}
 
@@ -225,6 +230,7 @@ export function LearnerDashboard() {
           <Link href="/learner/workshops"><Button variant="ghost" size="sm">View all <ArrowRight className="w-4 h-4" /></Button></Link>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {workshops.length === 0 && <p className="text-sm text-ink-400">No published workshops yet.</p>}
           {workshops.slice(0, 3).map((w) => (
             <WorkshopCard
               key={w.id}

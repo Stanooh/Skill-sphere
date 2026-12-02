@@ -21,12 +21,15 @@ export async function PUT(
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
 
-  const { data: owned } = await supabase
+  const { data: owned, error: lookupError } = await supabase
     .from('learning_roadmaps')
     .select('id')
     .eq('id', id)
     .eq('user_id', auth.user.id)
     .maybeSingle();
+  if (lookupError && lookupError.code !== '22P02') {
+    return NextResponse.json({ error: 'Could not load the roadmap.' }, { status: 500 });
+  }
   if (!owned) return NextResponse.json({ error: 'Roadmap not found.' }, { status: 404 });
 
   const { error } = await supabase

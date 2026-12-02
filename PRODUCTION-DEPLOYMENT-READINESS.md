@@ -1,213 +1,89 @@
-# SkillSphere Production Deployment Readiness
-
-Date: 2026-11-18
-
-## Executive summary
-
-The four local migrations are structurally compatible with the checked-in production schema exports for the application-owned tables, mentor workflow objects, and existing `profiles.full_name` model. They were applied and tested successfully in a disposable local Supabase environment, including fresh-schema, existing-data, RLS, workflow, and Storage API tests.
-
-Production was not modified. No `supabase db push`, remote migration repair, production SQL, Storage change, Auth change, or deployment was executed.
-
-**Final decision: READY AFTER SPECIFIC FIXES.**
-
-One local migration cleanup fix was required and has been made: production contains the policy `"Users can view own profile"`, while the authorization migration previously dropped only differently named policies. The migration now drops the exact production policy name before creating the replacement policy.
-
-## Four-migration review
-
-### `20261118000000_skill_sphere_baseline.sql`
-
-**Purpose:** Define the application-owned baseline for fresh/local databases.
-
-**Objects:** `profiles`, `mentor_applications`, `mentor_application_skills`, `mentor_verification_history`; primary keys, foreign keys, uniqueness, checks, defaults, and RLS enablement.
-
-**Production dependencies:** Existing `auth.users`, `gen_random_uuid()`, and the four existing application tables.
-
-**Data impact:** No data changes. `CREATE TABLE IF NOT EXISTS` does not recreate existing tables.
-
-**Production safety:** Safe only as a migration-history baseline after verifying schema equivalence. It must not be replayed against production as ordinary DDL. It does not create application functions, triggers, or policies.
-
-**Dependency:** Must be marked applied before migrations `000001`–`000003`.
-
-### `20261118000001_skill_sphere_authorization.sql`
-
-**Purpose:** Harden profile authorization, role changes, RLS policies, table grants, and Auth profile creation.
-
-**Objects:** Replaces `public.is_admin()`, `public.handle_new_user()`, and `public.prevent_non_admin_role_change()`; recreates the Auth profile trigger; replaces application RLS policies; changes application table grants.
-
-**Production dependencies:** Existing `profiles`, application tables, `auth.users`, `auth.uid()`, and existing policy names. The exact production policy-name mismatch was corrected locally.
-
-**Data impact:** No row data changes. Existing profile rows remain intact. Role changes are restricted to administrators.
-
-**Production safety:** Safe after baseline synchronization and schema verification. It intentionally removes excessive anonymous/authenticated table privileges and preserves authenticated `profiles.full_name` updates through a column grant.
-
-**Dependency:** Requires the baseline tables.
-
-### `20261118000002_skill_sphere_mentor_workflow.sql`
-
-**Purpose:** Protect mentor review fields and submitted evidence; enforce submission and approval workflow.
-
-**Objects:** Replaces verification-history, application-protection, skill-protection, submission, and approval functions; recreates four mentor triggers; grants only required RPC execution.
-
-**Production dependencies:** Existing mentor tables, `public.is_admin()`, `auth.uid()`, and existing trigger names.
-
-**Data impact:** No row data changes. Existing applications and history are preserved. Future unauthorized changes are rejected.
-
-**Production safety:** Compatible with the exported production columns and triggers. Approval now requires administrator authorization, `pending_admin_approval`, identity verification, competency verification, and `admin_approved = false`.
-
-**Dependency:** Requires migrations `000000` and `000001`.
-
-### `20261118000003_skill_sphere_storage.sql`
-
-**Purpose:** Create/configure avatar and private mentor-verification buckets and Storage object policies.
-
-**Objects:** `avatars` public bucket; `mentor-verification` private bucket; Storage object policies for read, insert, update, and delete.
-
-**Production dependencies:** Supabase-managed `storage.buckets`, `storage.objects`, `storage.foldername()`, application mentor tables, and `public.is_admin()`.
-
-**Data impact:** Creates buckets only. It does not modify existing application rows. Production audit exports showed no existing live buckets, so bucket creation is expected.
-
-**Production safety:** Safe after the authorization and workflow functions exist. It must be executed by a role authorized to manage Storage metadata. The migration intentionally does not alter Supabase-managed Storage triggers or disable Storage RLS.
-
-**Dependency:** Requires migrations `000000`–`000002`.
-
-## Baseline synchronization assessment
-
-The production exports show matching application-owned tables:
-
-- `profiles` uses `full_name`, not `name`, and has no `avatar_url`.
-- `mentor_applications` has the same status values and review columns.
-- `mentor_application_skills` has the same evidence and review columns.
-- `mentor_verification_history` has the same audit columns.
-- Existing production triggers match the baseline object names.
-
-The baseline uses `CREATE TABLE IF NOT EXISTS`, but that is not sufficient by itself as a production safety mechanism: it would skip existing tables and would not prove column, constraint, or data equivalence. The correct procedure is:
-
-1. Back up production.
-2. Verify the live schema against the checked-in production export and the baseline.
-3. Mark only `20261118000000` as applied in remote migration history.
-4. Apply only `20261118000001` through `20261118000003`.
-
-The baseline synchronization command must not be executed without explicit production approval.
-
-## Production compatibility findings
-
-### Compatible
-
-- `profiles.full_name` is consistent between production, migration, Auth trigger, and frontend compatibility code.
-- Avatar URLs remain in Auth user metadata; no `profiles.avatar_url` column is introduced.
-- Mentor table columns, status checks, foreign keys, triggers, and history structure match the exports.
-- Existing application and skill rows are preserved by the later migrations.
-- Existing `pending_admin_approval` workflow output is produced by the application’s competency-verification path.
-
-### Intentional security changes
-
-- Production currently grants broad table privileges to `anon` and `authenticated`; authorization migration narrows these.
-- Production functions currently expose broader execution grants and use `search_path = 'public'`; later migrations revoke client execution where unnecessary and use `SET search_path = ''`.
-- Production approval currently checks competency and non-suspended status but does not require the exact `pending_admin_approval` status or identity verification; workflow migration corrects this.
-- Production has no live Storage buckets according to the completed audit; Storage migration creates the two required buckets.
-
-### Remaining limitation
-
-`supabase db diff` was not completed because the disposable shadow database health check timed out. The readiness review therefore relies on the checked-in production schema exports, migration inspection, and already completed disposable fresh/existing-data tests.
-
-## Backup requirements
-
-Before any production action:
-
-1. Create a fresh Supabase database backup/export.
-2. Preserve the existing schema exports and migration archive.
-3. Record row counts for `profiles`, `mentor_applications`, `mentor_application_skills`, and `mentor_verification_history`.
-4. Record current function definitions, trigger definitions, policies, grants, and migration history.
-5. Confirm the backup can be downloaded and inspected before proceeding.
-
-## Exact deployment procedure
-
-These commands are specified only; none were executed.
-
-From the repository root:
-
-```powershell
-supabase link --project-ref cvajffkwidhgmguzzzee
-supabase db dump --linked --schema public -f production_public_schema_predeploy.sql
-supabase migration list --linked
-```
-
-After explicit approval and schema verification, synchronize the baseline without replaying its DDL:
-
-```powershell
-supabase migration repair 20261118000000 --status applied --remote cvajffkwidhgmguzzzee
-```
-
-Then apply the security migrations:
-
-```powershell
-supabase db push --linked
-```
-
-Verify migration history:
-
-```powershell
-supabase migration list --linked
-```
-
-The expected history is:
-
-```text
-20261118000000 applied
-20261118000001 applied
-20261118000002 applied
-20261118000003 applied
-```
-
-## Post-deployment verification checklist
-
-Verify production read-only:
-
-- Function definitions and `proconfig` show `search_path = ''` for security-definer functions.
-- Mentor triggers exist with the expected names.
-- RLS is enabled on all four application tables.
-- Anonymous table access is absent.
-- Authenticated `profiles.full_name` update remains available.
-- RPC execution is present only for required authenticated functions.
-- `avatars` is public, limited to image MIME types and 5 MB.
-- `mentor-verification` is private, limited to approved evidence MIME types and 10 MB.
-- Storage policies enforce user/application ownership.
-- Row counts and sample IDs are unchanged.
-- Existing profiles, applications, skills, and verification history remain intact.
-
-Application smoke tests:
-
-1. Sign in as an existing learner.
-2. Update `profiles.full_name`.
-3. Upload and remove an own avatar.
-4. Submit a mentor application.
-5. Confirm unauthorized evidence replacement/deletion fails.
-6. Confirm an administrator can review evidence.
-7. Confirm approval fails before identity/competency verification and succeeds only from `pending_admin_approval`.
-
-## Rollback and forward-fix strategy
-
-- **Baseline:** Do not roll back by deleting objects. If schema verification fails, stop before synchronization. Restore from backup or issue a reviewed forward migration.
-- **Authorization:** Revert with a reviewed forward migration restoring only necessary grants/policies; do not restore broad anonymous privileges without security review.
-- **Mentor workflow:** Use a forward-fix migration to correct function logic or trigger behavior. Existing data and history should remain preserved.
-- **Storage:** Remove or correct policies with a forward migration. Do not delete user objects or buckets as an emergency rollback. Restore Storage metadata/data from the verified backup if necessary.
-
-Any rollback or forward fix requires separate production approval.
-
-## Outstanding risks and limitations
-
-- The baseline is safe only after schema equivalence verification; migration-history synchronization is not a substitute for that verification.
-- The production export is a snapshot, not a live post-deployment confirmation.
-- `supabase db diff` shadow-database validation remains incomplete.
-- Storage API tests passed locally, but production bucket creation and policy verification remain unperformed.
-- No production deployment or remote migration-history change has occurred.
-
-## Final readiness decision
-
-**READY AFTER SPECIFIC FIXES**
-
-Required fix completed locally:
-
-1. Drop the exact production policy name `"Users can view own profile"` in `20261118000001_skill_sphere_authorization.sql`.
-
-Before deployment, obtain explicit approval for the backup, baseline synchronization, and subsequent migration commands above.
+﻿# SkillSphere production deployment
+
+## Linked production status on 2026-12-02
+
+The linked production project is `cvajffkwidhgmguzzzee`. Its migration ledger contains 33 versions through `20261201000002`, including the eight November 30 and December 1 stabilization migrations and `20261125000007_mentor_view_requesting_learners.sql`. Git still lists the learner-visibility file as untracked. Include that exact SQL file with the release so the repository can reproduce the applied history.
+
+The read-only inspection confirmed the applied authorization policies, the public talent RPC, the workshop registration RPC and RLS on every ordinary public table. It found zero workshop count discrepancies and zero accepted recommendations. The four December 2 migrations below are prepared for deployment. Rehearse them in staging before release.
+
+## Migration dependencies
+
+| Versions in order | Objects and deployment considerations |
+| --- | --- |
+| 20261118000000–003 | Baseline tables, profile authorization, mentor workflow and Storage policies. Requires Supabase Auth and Storage. The checked-in schema exports document the historical baseline. |
+| 20261119000000–001 | Optional skill evidence, mentor onboarding, notifications and mentor profile activation. Builds on the mentor triggers. |
+| 20261120000000–002 | Learner profiles, AI conversations, roadmaps and progress, transactional skill submission and notification event keys. Some historical policies use plain `CREATE POLICY`. |
+| 20261122000000 | Skill catalogue, conversations, messaging and Realtime. The skill taxonomy is application reference data. |
+| 20261124000000–007 | Workshops, registrations, sessions, saved mentors, recommendations, contacts, audit logs, self-deletion, ratings, admin policies and mentor publication. The historical rating migration recalculates real aggregates. Later policies and grants supersede earlier versions. |
+| 20261125000000, 001, 003–007 | Availability, profile trigger and upsert corrections, notification functions, progress triggers, talent consent, contacts, Realtime and mentor access to requesting learners. There is no local or recorded version ending in 002 in this group. |
+| 20261130000000 | Session transitions and ownership, recommendation authoring and consent, admin moderation, audit grants and nonrecursive profile updates. Edits require learner consent again. |
+| 20261130000001 | Public talent projection, contact eligibility and audited visibility revocation. Public reads require an opted-in, complete learner profile and an accepted, non-hidden recommendation from an approved mentor. |
+| 20261130000002 | Workshop counter backfill, capacity constraint, booking trigger, registration RPC, protected meeting links and workshop form columns. Locks workshops and registrations while counting. It aborts if any workshop is already over capacity. Resolve discrepancies with the organizer while preserving reservations. |
+| 20261130000003 | Validated administrator display-name changes and the existing admin account-removal action. Removal checks role and target and writes an audit record in the same transaction. |
+| 20261130000004 | Corrects the mentor submission RPC and review-field trigger. Restricts notification creation to database events and pins function search paths. |
+| 20261201000000 | Narrows inherited table privileges, scopes rating eligibility to the caller, aligns public mentor counts, reserves hourly AI attempts atomically, and saves career exchanges transactionally. Requests to the provider consume an attempt, including provider failures. |
+| 20261201000001 | Restricts application review columns and late skill additions, checks current approval for mentor publication, and provides exact administrator dashboard counts independent of the API row limit. |
+| 20261201000002 | Reserves publication opt-in for the learner. Administrators can revoke visibility through the audited RPC. Both session participants receive an accurately attributed notification when an administrator cancels a session. |
+| 20261202000000 | Introduces `respond_to_student_recommendation`. The associated learner can record or withdraw consent for the revision they reviewed. The database advances the revision on every update and requires new consent after a content edit. |
+| 20261202000001 | Restricts registered learners' access to workshop meeting links to published and completed workshops. Organizers and admins retain access through the RPC. |
+| 20261202000002 | Introduces `reply_to_employer_contact_request` with a per-send operation ID. The transaction records the reply, any in-app message, and the operation ID together. Direct status changes can close an inquiry. |
+| 20261202000003 | Replaces table-wide review reads with a field projection and validates optional booking references at insert. Existing references remain available to the database. |
+
+The pending migrations change Data API permissions. Older clients that update consent or reply fields directly, or request every review column, will receive permission errors. Prepare the matching frontend deployment before the migration window, promote it immediately after the database update, and have users reload after rollout.
+
+## Release sequence
+
+1. Build a release containing the 33 applied migration files, the four pending files and the matching application changes. Keep local test credentials, environment files and local build output out of the release. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SITE_URL` for the target at build time. Configure the canonical Auth callback URL in Supabase. For the AI features, keep `GEMINI_API_KEY` server-side and set `GEMINI_MODEL` there if the target needs a specific model. This release adds no environment variables.
+2. Take a restorable database backup and preserve Storage objects. Rehearse on an isolated restore containing representative accounts, sessions, accepted recommendations, workshop registrations and roadmaps. Check foreign keys, unique constraints, grants, policies and function definitions. Capture row counts and IDs needed to verify preservation.
+3. Recheck the exact target and pending versions. The following commands use the project's Supabase CLI 3.x from the repository root.
+
+   ```powershell
+   npx --no-install supabase migration list --remote=cvajffkwidhgmguzzzee
+   npx --no-install supabase db query --remote=cvajffkwidhgmguzzzee --read-only "SELECT w.id, w.capacity, w.registered_count, count(r.id) AS registrations FROM public.workshops w LEFT JOIN public.workshop_registrations r ON r.workshop_id=w.id GROUP BY w.id HAVING w.registered_count <> count(r.id) OR w.registered_count > w.capacity"
+   ```
+
+   Expect only the following files, in this order. Investigate any missing historical file, extra version, policy drift or workshop count discrepancy before applying. The December 2 migrations retain existing records and decisions.
+
+   1. `20261202000000_recommendation_consent_revision.sql`
+   2. `20261202000001_workshop_join_link_visibility.sql`
+   3. `20261202000002_employer_contact_reply.sql`
+   4. `20261202000003_review_booking_privacy.sql`
+4. After explicit production approval, apply the reviewed migrations once during the coordinated rollout window and verify the ledger.
+
+   ```powershell
+   npx --no-install supabase db push --remote=cvajffkwidhgmguzzzee --skip-vault
+   npx --no-install supabase migration list --remote=cvajffkwidhgmguzzzee
+   ```
+
+5. Compare preserved row counts and identifiers. The following read-only reconciliation should return zero rows. Confirm PostgREST has loaded `respond_to_student_recommendation`, `reply_to_employer_contact_request` and the replacement `workshop_join_links`.
+
+   ```sql
+   SELECT w.id, w.registered_count, count(r.id) AS actual
+   FROM public.workshops w LEFT JOIN public.workshop_registrations r ON r.workshop_id = w.id
+   GROUP BY w.id
+   HAVING w.registered_count <> count(r.id) OR w.registered_count > w.capacity;
+   ```
+
+6. Promote the prepared application deployment and confirm the production domain serves that release. Have users reload open sessions. Monitor API errors, PostgREST permissions, Auth callbacks and provider availability before opening traffic.
+7. If any step fails, inspect the ledger to identify the last committed version and keep affected traffic paused. Apply a reviewed forward correction or use the rehearsed recovery procedure. Replaying historical DDL or restoring broad grants can undo ownership and publication protections.
+
+## Local verification
+
+Use a disposable Supabase project with its own project ID, ports and workdir. Set `SKILLSPHERE_TEST_URL`, `SKILLSPHERE_TEST_ANON_KEY` and `SKILLSPHERE_TEST_SERVICE_KEY` from **that local project's** status. Set `SKILLSPHERE_TEST_STATE` to a new file outside the repo. It contains generated account credentials.
+
+- Run `node supabase/tests/stabilization.mjs prepare` to create isolated mentor, learner and admin fixtures and a workshop with 19 reservations. To exercise the upgrade from the linked production version, prepare on `20261201000002`, then apply the four pending migrations in the isolated project.
+- Run `node supabase/tests/stabilization.mjs verify` once per fixture. It tests actual Auth sign-ins, persistence, public projections, authorization, the last-seat race, cancellation, reviews, notifications, messages, settings and AI quotas.
+- Run `supabase/tests/security_hardening.sql` with local psql and `ON_ERROR_STOP`. It rolls back its fixtures. For `node supabase/tests/storage_api.mjs`, also set `SUPABASE_URL` and `SUPABASE_ANON_KEY` to the local instance. The isolated Auth configuration must allow confirmed local test signups.
+- Run `npm run lint`, `npm run typecheck` and `npm run build`. For browser tests, build and serve with both public Supabase variables pointing at the local project. Set `SKILLSPHERE_TEST_APP` to that loopback app, and install Playwright Core and Chromium in a test environment. `SKILLSPHERE_PLAYWRIGHT` can point at its `index.mjs`, and `SKILLSPHERE_CHROMIUM` can select a browser executable.
+- Stop any test server using the same `.next` directory before rebuilding. Restart it after the build so the server and its fingerprinted assets use the same release.
+- Run `node supabase/tests/browser_flows.mjs recommendations workshops roadmaps authFlows dashboards sessions mentorOnboarding`. Set `SKILLSPHERE_TEST_MAIL` to the local Mailpit URL to exercise delivered confirmation and recovery emails. Use the test app's actual origin as its site URL and allow its callback URL in local Supabase Auth. Resent confirmations that return a fragment finish with a normal sign-in. PKCE and token-hash callbacks establish the session on the server.
+- For a separate provider check run the `ai` suite. An offline run can use `node supabase/tests/gemini_fixture.mjs`, a dummy Gemini key, `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3188` on the test app and `SKILLSPHERE_TEST_FIXTURE_AI=1` on the test runner. A real provider run uses the deployed model configuration and checks the persisted response.
+
+## Manual staging checklist
+
+- Use an anonymous window, two separate learner accounts, an approved mentor, and an administrator. Sign up, confirm email, sign in, sign out, and recover a password. Submit a mentor application, have the admin verify and approve it, publish the mentor profile, and check discovery and saved mentors.
+- Request a session as a learner. Confirm that the assigned mentor can accept, decline and mark sessions complete, that the requesting learner can cancel, and that unrelated accounts cannot read or change the record. Check the corresponding notifications and exchange messages between participants.
+- Create, edit and withdraw a recommendation as the mentor. Compare the edited content to the Supabase row after reloading and signing back in. Keep an older version open in the learner's profile during an edit, then attempt consent from that view and confirm the page reloads the newer revision for review. Use the admin screen to remove a separate recommendation and confirm the audit log.
+- Complete the learner profile, accept the current recommendation and enable employer visibility. Find the learner as a guest and as a signed-in visitor. Inspect the payload for public fields only. Disable visibility, decline consent, or moderate the recommendation, and verify exclusion after reload. Confirm that unrelated and incomplete learner profiles are absent. Send employer inquiries as a guest and as a signed-in visitor. Check that the signed-in sender receives one in-app reply and that the learner can use the guest's email address for follow-up.
+- Publish a workshop and compare registered and remaining counts from both learner accounts. When one seat remains, submit both registrations together and confirm exactly one reservation is added. Retry the winning registration, cancel it, and confirm the second learner can fill the released seat. Attempt to lower capacity below existing reservations and verify those reservations remain. Check in-person details and meeting links for authorized viewers.
+- Check the learner, mentor and admin dashboards with real records and with empty states. Generate two personal roadmaps, open each from My Progress, reload the selected roadmap, and verify that another learner cannot open it. Mark progress and check the persisted result. Check the public example, AI Career Advisor, notifications, and admin display-name updates after refresh. Post, edit and remove a review as an eligible learner. Check that the public review payload omits booking references. Confirm learners and mentors cannot open or write the admin settings.

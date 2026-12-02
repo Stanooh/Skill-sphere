@@ -16,7 +16,7 @@ import {
   getWelcomeMessage,
 } from '@/services/ai/careerAdvisorService';
 import { askCareerAdvisor, getAiRoadmaps } from '@/services/ai/aiFeatureClient';
-import { getSkillsByIds } from '@/services/dataService';
+import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 import { createClient } from '@/lib/supabase/client';
 import type { SkillLevel } from '@/types';
 
@@ -30,6 +30,7 @@ const suggestedQuestions = [
 ];
 
 export function LearnerCareerAdvisorPage() {
+  const catalogue = useSkillCatalogue();
   const { user } = useAuth();
   const { show } = useToast();
   const router = useRouter();
@@ -76,6 +77,7 @@ export function LearnerCareerAdvisorPage() {
         .catch(() => null),
     ]).then(([lpRes, roadmaps, convResult]) => {
       if (!active) return;
+      if (lpRes.error || !convResult) throw new Error('Could not load your saved advisor context.');
 
       const lp = lpRes.data;
       if (lp) {
@@ -109,6 +111,11 @@ export function LearnerCareerAdvisorPage() {
           }))
         );
       }
+    }).catch((error: unknown) => {
+      if (active) {
+        setProfileLoading(false);
+        setErrorMsg(error instanceof Error ? error.message : 'Could not load your saved advisor context.');
+      }
     });
 
     return () => {
@@ -118,7 +125,7 @@ export function LearnerCareerAdvisorPage() {
 
   if (!user) return null;
 
-  const skills = supabaseProfile ? getSkillsByIds(supabaseProfile.skillIds) : [];
+  const skills = supabaseProfile ? catalogue.filter((skill) => supabaseProfile.skillIds.includes(skill.id)) : [];
 
   const context: LearnerContext = {
     name: user.name,

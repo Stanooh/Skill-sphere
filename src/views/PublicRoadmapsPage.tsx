@@ -1,12 +1,26 @@
 import Link from 'next/link';
 import { GraduationCap, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { PublicBrowseLayout } from '@/components/layout/PublicBrowseLayout';
-import { getRoadmap, getSkillsByIds } from '@/services/dataService';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 
+const sample = {
+    goal: 'Become a Full-Stack Developer',
+    currentLevel: 'intermediate',
+    targetSkills: ['TypeScript', 'Next.js', 'Node.js', 'Databases', 'Authentication', 'Deployment'],
+    timeframe: '6 months',
+    milestones: [
+      { id: 'm-1', title: 'Advanced JavaScript', description: 'Master ES6+, async/await, and modern JS patterns.', order: 1, completed: true, completedAt: '2025-09-01T10:00:00Z' },
+      { id: 'm-2', title: 'TypeScript Fundamentals', description: 'Learn types, interfaces, generics, and TS in React projects.', order: 2, completed: true, completedAt: '2025-09-10T10:00:00Z' },
+      { id: 'm-3', title: 'Next.js Framework', description: 'Build SSR/SSG applications, routing, and API routes with Next.js.', order: 3, completed: false },
+      { id: 'm-4', title: 'Backend Fundamentals', description: 'Node.js, Express, and building REST APIs.', order: 4, completed: false },
+      { id: 'm-5', title: 'Databases & SQL', description: 'PostgreSQL, schema design, and database queries.', order: 5, completed: false },
+      { id: 'm-6', title: 'Authentication', description: 'Implement auth with JWT, sessions, and secure auth patterns.', order: 6, completed: false },
+      { id: 'm-7', title: 'Deployment', description: 'Deploy full-stack apps to production with CI/CD.', order: 7, completed: false },
+    ],
+  };
+
 export function PublicRoadmapsPage() {
-  const sample = getRoadmap('user-learner-1');
 
   return (
     <PublicBrowseLayout
@@ -40,14 +54,14 @@ export function PublicRoadmapsPage() {
           </Link>
         </div>
 
-        {sample && (
+        {(
           <div className="card p-6">
             <div className="flex items-center gap-2 mb-4 pb-4 border-b border-ink-100">
               <div className="w-10 h-10 rounded-xl bg-brand-50 text-brand flex items-center justify-center">
                 <GraduationCap className="w-5 h-5" />
               </div>
               <div>
-                <p className="font-semibold text-ink">{sample.goal}</p>
+                <p className="font-semibold text-ink">Example roadmap · {sample.goal}</p>
                 <p className="text-sm text-ink-400">{sample.timeframe} &middot; {sample.currentLevel} level</p>
               </div>
             </div>
@@ -65,8 +79,8 @@ export function PublicRoadmapsPage() {
               ))}
             </div>
             <div className="flex flex-wrap gap-1.5 mt-5 pt-4 border-t border-ink-100">
-              {getSkillsByIds(sample.targetSkills).map((s) => (
-                <Badge key={s.id} variant="brand">{s.name}</Badge>
+              {sample.targetSkills.map((name) => (
+                <Badge key={name} variant="brand">{name}</Badge>
               ))}
             </div>
           </div>

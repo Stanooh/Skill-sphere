@@ -16,7 +16,8 @@ import {
   getRoadmapProgress,
 } from '@/services/ai/roadmapService';
 import { generateAiRoadmap, getAiRoadmaps } from '@/services/ai/aiFeatureClient';
-import { getSkills } from '@/services/dataService';
+import { toggleRoadmapItemProgress } from '@/services/roadmapProgressService';
+import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 import { createClient } from '@/lib/supabase/client';
 
 const steps = ['Career Path', 'Current Skills', 'Skill Level', 'Interests', 'Availability', 'Timeline'];
@@ -35,11 +36,13 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
   const [step, setStep] = useState(0);
   const [generating, setGenerating] = useState(false);
   const [genStep, setGenStep] = useState(0);
+  const [savingProgress, setSavingProgress] = useState(false);
+  const [progressError, setProgressError] = useState('');
   const [genError, setGenError] = useState<string | null>(null);
   const [generatedRoadmap, setGeneratedRoadmap] = useState<LearningRoadmap | null>(null);
   const [existingRoadmap, setExistingRoadmap] = useState<LearningRoadmap | null>(null);
 
-  const allSkills = getSkills();
+  const allSkills = useSkillCatalogue();
   const careerPaths = getCareerPaths();
 
   const [careerPath, setCareerPath] = useState('');
@@ -61,6 +64,7 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
       getAiRoadmaps(),
     ]).then(([lpRes, roadmaps]) => {
       if (!active) return;
+      if (lpRes.error) throw new Error('Could not load your learner profile.');
       const lp = lpRes.data;
       if (lp) {
         if (Array.isArray(lp.skill_ids)) setSelectedSkills(lp.skill_ids as string[]);
@@ -71,6 +75,8 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
       if (roadmaps.length > 0) {
         setExistingRoadmap(roadmaps[0]);
       }
+    }).catch((error: unknown) => {
+      if (active) setGenError(error instanceof Error ? error.message : 'Could not load your saved roadmap.');
     });
     return () => {
       active = false;
@@ -120,7 +126,9 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
   };
 
   const handleToggleMilestone = async (phaseId: string, milestoneId: string) => {
-    if (!generatedRoadmap) return;
+    if (!generatedRoadmap || savingProgress) return;
+    setSavingProgress(true);
+    setProgressError('');
     let nextCompleted = false;
     const updated: LearningRoadmap = {
       ...generatedRoadmap,
@@ -136,17 +144,12 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
         };
       }),
     };
-    setGeneratedRoadmap(updated);
-    void fetch(`/api/ai/roadmaps/${generatedRoadmap.id}/progress`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        stageId: phaseId,
-        itemId: milestoneId,
-        itemType: 'milestone',
-        completed: nextCompleted,
-      }),
-    });
+    try {
+      await toggleRoadmapItemProgress({ roadmapId: generatedRoadmap.id, stageId: phaseId, itemId: milestoneId, itemType: 'milestone', completed: nextCompleted });
+      setGeneratedRoadmap(updated);
+      setExistingRoadmap(updated);
+    } catch (error) { setProgressError(error instanceof Error ? error.message : 'Could not save progress.'); }
+    finally { setSavingProgress(false); }
   };
 
   // Generation loading screen
@@ -192,10 +195,11 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
       <DashboardLayout>
         <PageHeader
           title={`${generatedRoadmap.careerPath} Roadmap`}
-          description={`Personalized for ${userName.split(' ')[0]} • ${generatedRoadmap.targetTimeline} • ${generatedRoadmap.hoursPerWeek}h/week`}
+          description={[`Personalized for ${userName.split(' ')[0]}`, generatedRoadmap.targetTimeline,
+            generatedRoadmap.hoursPerWeek && `${generatedRoadmap.hoursPerWeek}h/week`].filter(Boolean).join(' • ')}
           action={
             <div className="flex flex-wrap gap-2">
-              <Link href="/learner/roadmap">
+              <Link href={{ pathname: '/learner/roadmap', query: { id: generatedRoadmap.id } }}>
                 <Button variant="secondary" size="sm">Open Interactive Tracker</Button>
               </Link>
               <Link href="/learner/career-advisor">
@@ -208,6 +212,7 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
           }
         />
 
+        {progressError && <p role="alert">{progressError}</p>}
         {/* Progress overview */}
         <div className="card p-6 mb-6">
           <div className="flex items-center justify-between mb-3">
@@ -224,7 +229,9 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
 
         {/* Phases */}
         <div className="space-y-6">
-          {generatedRoadmap.phases.map((phase, phaseIdx) => (
+          {generatedRoadmap.phases.map((phase, phaseIdx) => !phase.milestones.length ? (
+            <div key={phase.id} className="card p-6"><h3>{phase.title}</h3><p>{phase.description}</p></div>
+          ) : (
             <div key={phase.id} className="card p-6">
               <div className="flex items-center gap-3 mb-4">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm ${
@@ -264,6 +271,7 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
                   <Button
                     size="sm"
                     variant={phase.milestones[0].status === 'completed' ? 'secondary' : 'primary'}
+                    disabled={savingProgress}
                     onClick={() => handleToggleMilestone(phase.id, phase.milestones[0].id)}
                   >
                     {phase.milestones[0].status === 'completed' ? (

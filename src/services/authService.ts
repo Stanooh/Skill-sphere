@@ -9,13 +9,6 @@ import type { User, UserRole } from '@/types';
 import { createClient } from '@/lib/supabase/client';
 import { uploadUserAvatar } from './avatarService';
 import { getEmailCallbackUrl } from '@/utils/authUrl';
-import {
-  getLearnerProfile,
-  getMentorProfile,
-  getDb,
-  saveDb,
-} from './dataService';
-
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 export interface SupabaseAuthResult {
@@ -39,7 +32,7 @@ async function getProfileBackedUser(
 ): Promise<User | null> {
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('id, role')
+    .select('id, role, full_name')
     .eq('id', authUser.id)
     .maybeSingle();
 
@@ -51,9 +44,7 @@ async function getProfileBackedUser(
   return {
     id: authUser.id,
     role,
-    name: typeof authUser.user_metadata?.name === 'string' && authUser.user_metadata.name
-      ? authUser.user_metadata.name
-      : (authUser.email || 'User'),
+    name: profile.full_name || authUser.user_metadata?.name || authUser.email || 'User',
     email: authUser.email || '',
     avatar: typeof authUser.user_metadata?.avatar_url === 'string'
       ? authUser.user_metadata.avatar_url
@@ -61,66 +52,6 @@ async function getProfileBackedUser(
     createdAt: authUser.created_at,
     emailConfirmedAt: authUser.email_confirmed_at ?? null,
   };
-}
-
-/**
- * Ensure a local profile row exists for an authenticated user.
- */
-function ensureLocalProfile(user: User): void {
-  if (typeof window === 'undefined') return;
-  const db = getDb();
-
-  const existing = db.users.find((u) => u.id === user.id);
-  if (!existing) {
-    db.users.push(user);
-    saveDb();
-  } else {
-    existing.name = user.name;
-    existing.role = user.role;
-    existing.avatar = user.avatar;
-    saveDb();
-  }
-
-  if (user.role === 'learner') {
-    if (!getLearnerProfile(user.id)) {
-      db.learnerProfiles.push({
-        id: `lp-${user.id}`,
-        userId: user.id,
-        bio: '',
-        location: '',
-        education: '',
-        learningGoal: '',
-        targetTimeframe: '',
-        availableHoursPerWeek: 0,
-        skillIds: [],
-        skillLevels: {},
-        profileComplete: false,
-        employerVisibility: false,
-      });
-      saveDb();
-    }
-  } else if (user.role === 'mentor') {
-    if (!getMentorProfile(user.id)) {
-      db.mentorProfiles.push({
-        id: `mp-${user.id}`,
-        userId: user.id,
-        professionalTitle: '',
-        bio: '',
-        location: '',
-        experienceYears: 0,
-        education: '',
-        certifications: [],
-        availability: 'available',
-        mentorshipAreas: [],
-        skillIds: [],
-        rating: 0,
-        reviewCount: 0,
-        profileComplete: false,
-        activated: false,
-      });
-      saveDb();
-    }
-  }
 }
 
 // ─── Public Authentication Functions ──────────────────────────────────────────
@@ -174,7 +105,6 @@ export async function login(email: string, password: string): Promise<SupabaseAu
     await supabase.auth.signOut();
     return { user: null, error: 'Your account profile is unavailable. Please contact support.' };
   }
-  ensureLocalProfile(user);
   return { user };
 }
 
@@ -264,7 +194,6 @@ export async function register(
     return { user: null, error: 'Your account profile is unavailable. Please contact support.' };
   }
 
-  ensureLocalProfile(user);
   return { user, needsEmailVerification: false };
 }
 
@@ -317,7 +246,6 @@ export async function getCurrentUser(): Promise<User | null> {
 
   const user = await getProfileBackedUser(supabase, data.user);
   if (!user) return null;
-  ensureLocalProfile(user);
   return user;
 }
 

@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { Input, Textarea, Select } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { WorkshopCoverImage, isValidImageUrl } from '@/components/workshops/WorkshopCoverImage';
-import { getSkills } from '@/services/dataService';
-import { saveMentorWorkshop, setMentorWorkshopStatus, type WorkshopInput } from '@/services/workshopService';
+import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
+import { saveMentorWorkshop, type WorkshopInput } from '@/services/workshopService';
 import type { Workshop, WorkshopFormat } from '@/types';
 
 interface MentorWorkshopFormProps {
@@ -119,28 +119,30 @@ export function MentorWorkshopForm({ mentorId, open, workshop, onClose, onSaved 
 function MentorWorkshopFormFields({ mentorId, open, workshop, onClose, onSaved }: MentorWorkshopFormProps) {
   const [form, setForm] = useState<FormState>(() => toFormState(workshop));
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const update = (field: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
 
   const handleSave = async (publish: boolean) => {
+    if (saving) return;
     const problem = validate(form);
     if (problem) {
       setError(problem);
       return;
     }
+    setSaving(true);
     try {
-      const saved = await saveMentorWorkshop(mentorId, buildInput(form), workshop?.id);
-      if (publish && saved.status !== 'published') {
-        await setMentorWorkshopStatus(mentorId, saved.id, 'published');
-      }
+      await saveMentorWorkshop(mentorId, buildInput(form), workshop?.id, publish);
       onSaved(publish ? 'Workshop published.' : workshop ? 'Workshop updated.' : 'Draft saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the workshop.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const skills = getSkills();
+  const skills = useSkillCatalogue();
   const isEditing = workshop !== null;
   const isLive = workshop?.status === 'published';
 
@@ -150,11 +152,12 @@ function MentorWorkshopFormFields({ mentorId, open, workshop, onClose, onSaved }
         <Input label="Workshop title" value={form.title} onChange={update('title')} placeholder="Advanced React Patterns Workshop" />
         <Textarea label="Description" rows={3} value={form.description} onChange={update('description')} placeholder="Describe what learners will gain from this workshop..." />
         <Input label="Cover image URL" value={form.coverImage} onChange={update('coverImage')} placeholder="https://..." />
-        {form.coverImage.trim() && (
+        <div className="space-y-1">
+          <p className="text-xs font-medium text-ink-400">Cover Image Preview</p>
           <div className="rounded-xl overflow-hidden border border-ink-200">
             <WorkshopCoverImage src={form.coverImage} alt="Workshop cover preview" />
           </div>
-        )}
+        </div>
         <Select label="Category or skill" value={form.skillId} onChange={update('skillId')}>
           <option value="">Select a skill</option>
           {skills.map((s) => (
@@ -171,7 +174,14 @@ function MentorWorkshopFormFields({ mentorId, open, workshop, onClose, onSaved }
             <option value="online">Online</option>
             <option value="in_person">In-person</option>
           </Select>
-          <Input label="Maximum participants" type="number" min={1} value={form.capacity} onChange={update('capacity')} />
+          <Input
+            label="Maximum participants"
+            type="number"
+            min={1}
+            value={form.capacity}
+            onChange={update('capacity')}
+            hint={workshop ? `${workshop.registeredCount} currently registered` : undefined}
+          />
         </div>
         {form.format === 'online' ? (
           <Input label="Meeting link" value={form.meetingLink} onChange={update('meetingLink')} placeholder="https://meet.example.com/your-room" />
@@ -184,9 +194,9 @@ function MentorWorkshopFormFields({ mentorId, open, workshop, onClose, onSaved }
         {error && <p className="text-sm text-red-500">{error}</p>}
 
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
-          <Button variant="secondary" fullWidth onClick={onClose}>Cancel</Button>
-          {!isLive && <Button variant="secondary" fullWidth onClick={() => handleSave(false)}>Save as draft</Button>}
-          <Button fullWidth onClick={() => handleSave(!isLive)}>{isLive ? 'Save changes' : 'Publish workshop'}</Button>
+          <Button variant="secondary" fullWidth disabled={saving} onClick={onClose}>Cancel</Button>
+          {!isLive && <Button variant="secondary" fullWidth disabled={saving} onClick={() => handleSave(false)}>Save as draft</Button>}
+          <Button fullWidth disabled={saving} onClick={() => handleSave(!isLive)}>{saving ? 'Saving…' : isLive ? 'Save changes' : 'Publish workshop'}</Button>
         </div>
       </div>
     </Modal>

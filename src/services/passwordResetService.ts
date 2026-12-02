@@ -3,7 +3,7 @@ import { getEmailCallbackUrl } from '@/utils/authUrl';
 
 export async function requestPasswordReset(email: string): Promise<{ success: boolean }> {
   const supabase = createClient();
-  const redirectTo = getEmailCallbackUrl('/reset-password');
+  const redirectTo = getEmailCallbackUrl('/auth/callback?type=recovery');
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
 
   if (error) {

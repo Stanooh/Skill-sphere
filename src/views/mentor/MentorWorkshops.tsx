@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { MentorWorkshopForm } from '@/components/workshops/MentorWorkshopForm';
 import { WorkshopCoverImage } from '@/components/workshops/WorkshopCoverImage';
 import { Plus, BookOpen, CalendarDays, Clock, Users, Pencil, Send, EyeOff, XCircle, Trash2 } from 'lucide-react';
-import { getSkills } from '@/services/dataService';
+import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 import { getMentorWorkshops, removeMentorWorkshop, setMentorWorkshopStatus } from '@/services/workshopService';
 import type { Workshop, WorkshopStatus } from '@/types';
 
@@ -22,6 +22,7 @@ const statusBadge: Record<WorkshopStatus, { label: string; variant: 'gray' | 'gr
 };
 
 export function MentorWorkshopsPage() {
+  const skills = useSkillCatalogue();
   const { user } = useAuth();
   const { show } = useToast();
   const [formOpen, setFormOpen] = useState(false);
@@ -31,10 +32,10 @@ export function MentorWorkshopsPage() {
 
   const loadWorkshops = useCallback(async () => {
     if (!user) return;
-    const list = await getMentorWorkshops(user.id);
-    setWorkshops(list);
-    setLoading(false);
-  }, [user]);
+    try { setWorkshops(await getMentorWorkshops(user.id)); }
+    catch (error) { show(error instanceof Error ? error.message : 'Could not load workshops.', 'error'); }
+    finally { setLoading(false); }
+  }, [user, show]);
 
   useEffect(() => {
     let active = true;
@@ -49,7 +50,6 @@ export function MentorWorkshopsPage() {
 
   if (!user) return null;
 
-  const skills = getSkills();
 
   const openCreate = () => {
     setEditing(null);
@@ -149,7 +149,7 @@ export function MentorWorkshopsPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         <Users className="h-3.5 w-3.5 text-ink-300" />
-                        <span>{workshop.registeredLearnerIds.length} / {workshop.capacity} enrolled</span>
+                        <span>{workshop.registeredCount} / {workshop.capacity} enrolled</span>
                       </div>
                     </div>
                   </div>

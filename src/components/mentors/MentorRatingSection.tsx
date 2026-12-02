@@ -34,6 +34,7 @@ export function MentorRatingSection({
   const [summary, setSummary] = useState<MentorRatingSummary | null>(null);
   const [eligibility, setEligibility] = useState<RatingEligibility | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   // Review modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -43,38 +44,33 @@ export function MentorRatingSection({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    const [revs, summ, elig] = await Promise.all([
-      getMentorReviews(mentorId),
-      getMentorRatingSummary(mentorId),
-      checkRatingEligibility(mentorId, user?.id),
-    ]);
+  const loadData = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const [revs, summ, elig] = await Promise.all([
+        getMentorReviews(mentorId),
+        getMentorRatingSummary(mentorId),
+        checkRatingEligibility(mentorId, user?.id),
+      ]);
+      if (signal?.aborted) return;
 
-    setReviews(revs);
-    setSummary(summ);
-    setEligibility(elig);
-    if (onRatingUpdated) onRatingUpdated(summ);
-
-    if (elig.existingReview) {
-      setRating(elig.existingReview.rating);
-      setReviewText(elig.existingReview.review);
-    } else {
-      setRating(5);
-      setReviewText('');
+      setReviews(revs);
+      setSummary(summ);
+      setEligibility(elig);
+      onRatingUpdated?.(summ);
+      setRating(elig.existingReview?.rating ?? 5);
+      setReviewText(elig.existingReview?.review ?? '');
+      setLoadError(false);
+    } catch {
+      if (!signal?.aborted) setLoadError(true);
+    } finally {
+      if (!signal?.aborted) setLoading(false);
     }
-
-    setLoading(false);
   }, [mentorId, user?.id, onRatingUpdated]);
 
   useEffect(() => {
-    let active = true;
-    const run = async () => {
-      if (active) await loadData();
-    };
-    void run();
-    return () => {
-      active = false;
-    };
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -133,7 +129,7 @@ export function MentorRatingSection({
           </p>
         </div>
 
-        {isLearner && !isSelf && (
+        {isLearner && !isSelf && !loading && !loadError && (
           <div>
             {eligibility?.canRate ? (
               <Button
@@ -164,6 +160,11 @@ export function MentorRatingSection({
 
       {loading ? (
         <div className="py-8 text-center text-sm text-ink-300">Loading reviews...</div>
+      ) : loadError ? (
+        <div role="alert" className="flex items-center gap-3 text-sm">
+          <p>Could not load ratings and reviews.</p>
+          <Button size="sm" variant="secondary" onClick={() => void loadData()}>Retry</Button>
+        </div>
       ) : summary && summary.totalReviews > 0 ? (
         <div className="grid md:grid-cols-[200px_minmax(0,1fr)] gap-6 items-center">
           {/* Average Rating Block */}
@@ -219,7 +220,7 @@ export function MentorRatingSection({
       )}
 
       {/* Reviews List */}
-      {reviews.length > 0 && (
+      {!loadError && reviews.length > 0 && (
         <div className="space-y-4 pt-4 border-t border-ink-100">
           <h3 className="text-sm font-semibold text-ink">Recent Reviews ({reviews.length})</h3>
           <div className="space-y-3">

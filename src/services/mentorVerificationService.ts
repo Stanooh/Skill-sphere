@@ -7,14 +7,6 @@ import type {
   MentorApplicationWithDetails,
   MentorVerificationHistoryDB,
 } from '@/types';
-import {
-  getDb,
-  getMentorProfile,
-  saveDb,
-  setUserRole,
-  updateMentorProfile,
-} from '@/services/dataService';
-
 type DbApplication = {
   id: string;
   user_id: string;
@@ -225,16 +217,9 @@ export async function submitApplication(
   selectedSkills: { skillId: string; skillName: string }[] = []
 ): Promise<{ success: boolean; error?: string }> {
   const supabase = createClient();
-  for (const skill of selectedSkills) {
-    const saved = await upsertSkillVerification(applicationId, skill.skillId, skill.skillName, []);
-    if (!saved) {
-      return { success: false, error: 'The selected skills could not be saved. Please try again.' };
-    }
-  }
-
-  const { error } = await supabase.rpc('submit_mentor_application', {
-    application_id: applicationId,
-  });
+  const { error } = selectedSkills.length
+    ? await supabase.rpc('submit_mentor_application_with_skills', { application_id: applicationId, selected_skills: selectedSkills })
+    : await supabase.rpc('submit_mentor_application', { application_id: applicationId });
   if (error) {
     reportError('submit application with existing RPC', error);
     return {
@@ -261,8 +246,6 @@ export async function upsertSkillVerification(
         skill_name: skillName,
         evidence_data: evidence,
         status: 'pending',
-        feedback: null,
-        reviewed_at: null,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'application_id,skill_id' }
@@ -363,7 +346,8 @@ async function updateApplication(
   const { error } = await supabase
     .from('mentor_applications')
     .update({ ...updates, reviewed_by: actorId, updated_at: new Date().toISOString() })
-    .eq('id', applicationId);
+    .eq('id', applicationId)
+    .select('id').single();
 
   if (error) {
     reportError(operation, error);
@@ -382,10 +366,6 @@ export async function adminApproveMentor(applicationId: string): Promise<{ succe
     return { success: false, error: 'This mentor could not be approved.' };
   }
 
-  const application = await getApplicationById(applicationId);
-  if (application) {
-    syncApprovedMentorCache(application);
-  }
   return { success: true };
 }
 
@@ -441,10 +421,6 @@ export async function adminSuspendMentor(
     { status: 'suspended', rejection_reason: reason },
     'suspend mentor'
   );
-  if (result.success) {
-    const application = await getApplicationById(applicationId);
-    if (application) updateMentorProfile(application.userId, { activated: false });
-  }
   return result;
 }
 
@@ -465,53 +441,14 @@ export async function adminReviewSkill(
       reviewed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
-    .eq('id', skillVerificationId);
+    .eq('id', skillVerificationId)
+    .select('id').single();
 
   if (error) {
     reportError('review mentor skill', error);
     return { success: false, error: 'This skill review could not be saved.' };
   }
   return { success: true };
-}
-
-async function getApplicationById(applicationId: string): Promise<MentorApplication | null> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('mentor_applications')
-    .select('*')
-    .eq('id', applicationId)
-    .maybeSingle();
-  if (error) {
-    reportError('load application by id', error);
-    return null;
-  }
-  return data ? mapApplication(data as DbApplication) : null;
-}
-
-function syncApprovedMentorCache(application: MentorApplication): void {
-  setUserRole(application.userId, 'mentor');
-  if (!getMentorProfile(application.userId)) {
-    const db = getDb();
-    db.mentorProfiles.push({
-      id: `mp-${Date.now()}`,
-      userId: application.userId,
-      professionalTitle: application.professionalHeadline,
-      bio: application.biography,
-      location: application.location,
-      experienceYears: 0,
-      education: '',
-      certifications: [],
-      availability: 'available',
-      mentorshipAreas: [],
-      skillIds: [],
-      rating: 0,
-      reviewCount: 0,
-      profileComplete: false,
-      activated: false,
-    });
-    saveDb();
-  }
-  updateMentorProfile(application.userId, { activated: true });
 }
 
 export async function checkMentorAccess(): Promise<{
@@ -522,7 +459,7 @@ export async function checkMentorAccess(): Promise<{
   const application = await getMyApplication();
   if (!application) return { hasAccess: false, status: 'not_applied', application: null };
   if (application.status === 'suspended') return { hasAccess: false, status: 'suspended', application };
-  if (application.status === 'approved' && application.competencyVerified && application.adminApproved) {
+  if (application.status === 'approved' && application.identityVerified && application.competencyVerified && application.adminApproved) {
     return { hasAccess: true, status: 'approved', application };
   }
   return { hasAccess: false, status: application.status, application };

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -16,46 +16,50 @@ import {
   type HydratedRoadmap,
 } from '@/services/roadmapProgressService';
 
-export function LearnerRoadmapPage() {
+export function LearnerRoadmapPage({ selectedRoadmapId }: { selectedRoadmapId?: string }) {
   const { user } = useAuth();
+  return user ? <LearnerRoadmap key={user.id} userId={user.id} selectedRoadmapId={selectedRoadmapId} /> : null;
+}
+
+function LearnerRoadmap({ userId, selectedRoadmapId }: { userId: string; selectedRoadmapId?: string }) {
   const { show } = useToast();
   const [roadmaps, setRoadmaps] = useState<HydratedRoadmap[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const requestVersion = useRef(0);
 
-  const loadRoadmaps = useCallback(async () => {
-    if (!user) return;
-    const summary = await getLearnerProgressSummary(user.id);
-    setRoadmaps(summary.roadmaps);
-    setSelectedId((prev) => (prev && summary.roadmaps.some((r) => r.id === prev) ? prev : summary.roadmaps[0]?.id ?? null));
-    setLoading(false);
-  }, [user]);
+  const refresh = useCallback((signal?: AbortSignal) => {
+    const version = ++requestVersion.current;
+    const current = () => !signal?.aborted && version === requestVersion.current;
+    return getLearnerProgressSummary(userId).then(
+      ({ roadmaps: saved }) => {
+        if (!current()) return;
+        setRoadmaps(saved);
+        setLoadError(false);
+        setLoading(false);
+      },
+      () => {
+        if (!current()) return;
+        setLoadError(true);
+        setLoading(false);
+      }
+    );
+  }, [userId]);
 
   useEffect(() => {
-    if (!user) return;
-    let active = true;
-    const init = async () => {
-      const summary = await getLearnerProgressSummary(user.id);
-      if (!active) return;
-      setRoadmaps(summary.roadmaps);
-      setSelectedId(summary.roadmaps[0]?.id ?? null);
-      setLoading(false);
-    };
-    void init();
-
-    const unsubscribe = subscribeToRoadmapProgress(user.id, () => {
-      void loadRoadmaps();
-    });
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    const unsubscribe = subscribeToRoadmapProgress(userId, () => { void refresh(controller.signal); });
     return () => {
-      active = false;
+      controller.abort();
       unsubscribe();
     };
-  }, [user, loadRoadmaps]);
+  }, [userId, refresh]);
 
-  if (!user) return null;
-
-  const activeRoadmap = roadmaps.find((r) => r.id === selectedId) ?? roadmaps[0] ?? null;
+  const activeRoadmap = selectedRoadmapId
+    ? roadmaps.find((roadmap) => roadmap.id === selectedRoadmapId)
+    : roadmaps[0];
 
   const handleToggleItem = async (
     roadmapId: string,
@@ -64,57 +68,22 @@ export function LearnerRoadmapPage() {
     itemType: 'topic' | 'milestone',
     currentCompleted: boolean
   ) => {
-    const key = `${roadmapId}:${stageId}:${itemType}:${itemId}`;
-    if (savingKey === key) return;
-    setSavingKey(key);
-    const nextCompleted = !currentCompleted;
-
-    // Optimistic update
-    const previous = roadmaps;
-    setRoadmaps((curr) =>
-      curr.map((rm) => {
-        if (rm.id !== roadmapId) return rm;
-        let completedItems = 0;
-        let totalItems = 0;
-        const stages = rm.stages.map((st) => {
-          const topics = st.topics.map((t) => {
-            const done = st.id === stageId && itemType === 'topic' && t.id === itemId ? nextCompleted : t.completed;
-            totalItems += 1;
-            if (done) completedItems += 1;
-            return { ...t, completed: done };
-          });
-          const milestones = st.milestones.map((m) => {
-            const done = st.id === stageId && itemType === 'milestone' && m.id === itemId ? nextCompleted : m.completed;
-            totalItems += 1;
-            if (done) completedItems += 1;
-            return { ...m, completed: done };
-          });
-          return { ...st, topics, milestones };
-        });
-        return {
-          ...rm,
-          stages,
-          totalItems,
-          completedItems,
-          percentage: totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0,
-        };
-      })
-    );
-
+    if (saving) return;
+    setSaving(true);
     try {
       await toggleRoadmapItemProgress({
         roadmapId,
         stageId,
         itemId,
         itemType,
-        completed: nextCompleted,
+        completed: !currentCompleted,
       });
+      await refresh();
     } catch (err) {
       console.error(err);
-      setRoadmaps(previous);
       show('Could not save progress. Please try again.', 'error');
     } finally {
-      setSavingKey(null);
+      setSaving(false);
     }
   };
 
@@ -132,8 +101,17 @@ export function LearnerRoadmapPage() {
         }
       />
 
-      {loading ? (
+      {loadError ? <p role="alert">Could not load your roadmaps. Please refresh.</p> : loading ? (
         <div className="card p-12 text-center text-sm text-ink-300">Loading your roadmaps...</div>
+      ) : selectedRoadmapId && !activeRoadmap ? (
+        <div className="card">
+          <EmptyState
+            icon={<GraduationCap className="w-6 h-6" />}
+            title="Roadmap unavailable"
+            description="Choose a roadmap from your saved roadmaps."
+            action={<Link href="/learner/roadmap" className="btn-secondary">View saved roadmaps</Link>}
+          />
+        </div>
       ) : !activeRoadmap ? (
         <div className="card">
           <EmptyState
@@ -152,10 +130,11 @@ export function LearnerRoadmapPage() {
           {roadmaps.length > 1 && (
             <div className="flex flex-wrap gap-2">
               {roadmaps.map((rm) => (
-                <button
+                <Link
                   key={rm.id}
-                  type="button"
-                  onClick={() => setSelectedId(rm.id)}
+                  href={{ pathname: '/learner/roadmap', query: { id: rm.id } }}
+                  scroll={false}
+                  aria-current={rm.id === activeRoadmap.id ? 'page' : undefined}
                   className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
                     rm.id === activeRoadmap.id
                       ? 'border-brand bg-brand-50 text-brand-700'
@@ -163,7 +142,7 @@ export function LearnerRoadmapPage() {
                   }`}
                 >
                   {rm.title} ({rm.percentage}%)
-                </button>
+                </Link>
               ))}
             </div>
           )}
@@ -179,6 +158,7 @@ export function LearnerRoadmapPage() {
               <span className="text-2xl font-bold text-brand shrink-0">{activeRoadmap.percentage}%</span>
             </div>
             <ProgressBar value={activeRoadmap.percentage} />
+            {saving && <p role="status" className="mt-2 text-sm text-ink-400">Saving progress…</p>}
           </div>
 
           <div className="space-y-5">
@@ -215,6 +195,8 @@ export function LearnerRoadmapPage() {
                           <button
                             key={topic.id}
                             type="button"
+                            disabled={saving}
+                            aria-pressed={topic.completed}
                             onClick={() =>
                               void handleToggleItem(activeRoadmap.id, stage.id, topic.id, 'topic', topic.completed)
                             }
@@ -262,6 +244,8 @@ export function LearnerRoadmapPage() {
                           </div>
                           <Button
                             size="sm"
+                            disabled={saving}
+                            aria-pressed={m.completed}
                             variant={m.completed ? 'secondary' : 'primary'}
                             onClick={() =>
                               void handleToggleItem(activeRoadmap.id, stage.id, m.id, 'milestone', m.completed)

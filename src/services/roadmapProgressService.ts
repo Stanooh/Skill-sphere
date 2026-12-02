@@ -155,6 +155,8 @@ export async function getLearnerProgressSummary(userId: string): Promise<Learner
       .maybeSingle(),
   ]);
 
+  const error = roadmapsRes.error ?? progressRes.error ?? sessionsRes.error ?? profileRes.error;
+  if (error) throw new Error('Could not load your roadmaps and progress.');
   const roadmapRows = (roadmapsRes.data ?? []) as DbRoadmapRow[];
   const progressRows = (progressRes.data ?? []) as DbProgressRow[];
 

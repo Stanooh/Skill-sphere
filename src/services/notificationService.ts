@@ -41,7 +41,7 @@ export async function getNotifications(userId: string): Promise<Notification[]> 
 
   if (error) {
     reportError('load notifications', error);
-    return [];
+    throw new Error('Could not load notifications.');
   }
   return (data as DbNotification[]).map(mapNotification);
 }
@@ -52,7 +52,8 @@ export async function markNotificationRead(userId: string, notificationId: strin
     .from('notifications')
     .update({ read: true })
     .eq('id', notificationId)
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .select('id').single();
 
   if (error) {
     reportError('mark notification read', error);
@@ -79,7 +80,8 @@ export async function markAllNotificationsRead(userId: string): Promise<boolean>
 export function subscribeToNotifications(userId: string, onChange: () => void): () => void {
   const supabase = createClient();
   const channel = supabase
-    .channel(`notifications:${userId}`)
+    // The inbox and header mount together. Each subscription owns its channel and cleanup.
+    .channel(`notifications:${userId}:${crypto.randomUUID()}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
@@ -90,40 +92,6 @@ export function subscribeToNotifications(userId: string, onChange: () => void): 
   return () => {
     void supabase.removeChannel(channel);
   };
-}
-
-export async function createNotification(input: {
-  userId: string;
-  type:
-    | 'mentorship_request'
-    | 'session_accepted'
-    | 'session_declined'
-    | 'session_cancelled'
-    | 'session_completed'
-    | 'mentor_review_received'
-    | 'message_received'
-    | 'workshop_update'
-    | 'announcement';
-  title: string;
-  message: string;
-  entityId?: string;
-  eventKey?: string;
-}): Promise<string | null> {
-  const supabase = createClient();
-  const { data, error } = await supabase.rpc('create_notification', {
-    p_user_id: input.userId,
-    p_type: input.type,
-    p_title: input.title,
-    p_message: input.message,
-    p_entity_id: input.entityId ?? null,
-    p_event_key: input.eventKey ?? null,
-  });
-
-  if (error) {
-    reportError('create notification', error);
-    return null;
-  }
-  return typeof data === 'string' ? data : null;
 }
 
 export function getNotificationHref(

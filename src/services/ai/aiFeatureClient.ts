@@ -1,6 +1,6 @@
 import type { CareerAdvisorMessage, LearningRoadmap } from '@/types';
 
-const CLIENT_TIMEOUT_MS = 50_000;
+const CLIENT_TIMEOUT_MS = 60_000;
 
 type DbRoadmapRow = {
   id: string;
@@ -12,6 +12,7 @@ type DbRoadmapRow = {
     startingLevel: string;
     targetLevel: string;
     overallEstimatedDuration: string;
+    availableHoursPerWeek?: number;
     stages: Array<{
       id: string;
       title: string;
@@ -60,7 +61,6 @@ type DbProgressRow = {
 
 function mapDbRoadmap(
   saved: DbRoadmapRow,
-  hoursPerWeek = 10,
   completedSet?: Set<string>
 ): LearningRoadmap {
   const data = saved.roadmap_data;
@@ -92,7 +92,7 @@ function mapDbRoadmap(
     careerPath: data.targetCareerOrSkill,
     currentLevel: data.startingLevel as LearningRoadmap['currentLevel'],
     targetTimeline: data.overallEstimatedDuration,
-    hoursPerWeek,
+    hoursPerWeek: data.availableHoursPerWeek,
     progress,
     createdAt: saved.created_at ?? new Date().toISOString(),
     phases,
@@ -127,20 +127,15 @@ export async function askCareerAdvisor(
 }
 
 export async function getAiRoadmaps(): Promise<LearningRoadmap[]> {
-  try {
-    const { ok, data } = await fetchJsonWithTimeout('/api/ai/roadmaps', { method: 'GET' }, 15_000);
-    if (!ok || !data || !Array.isArray(data.roadmaps)) return [];
-    const rows = data.roadmaps as DbRoadmapRow[];
-    const progressRows = Array.isArray(data.progress) ? (data.progress as DbProgressRow[]) : [];
-    const completedSet = new Set(
-      progressRows
-        .filter((p) => p.completed)
-        .map((p) => `${p.roadmap_id}:${p.stage_id}:${p.item_type}:${p.item_id}`)
-    );
-    return rows.map((row) => mapDbRoadmap(row, 10, completedSet));
-  } catch {
-    return [];
+  const { ok, data } = await fetchJsonWithTimeout('/api/ai/roadmaps', { method: 'GET' }, 15_000);
+  if (!ok || !data || !Array.isArray(data.roadmaps) || !Array.isArray(data.progress)) {
+    throw new Error('Could not load your saved roadmaps and progress.');
   }
+  const rows: DbRoadmapRow[] = data.roadmaps;
+  const progressRows: DbProgressRow[] = data.progress;
+  const completedSet = new Set(progressRows.filter((p) => p.completed)
+    .map((p) => `${p.roadmap_id}:${p.stage_id}:${p.item_type}:${p.item_id}`));
+  return rows.map((row) => mapDbRoadmap(row, completedSet));
 }
 
 export async function generateAiRoadmap(input: {
@@ -163,5 +158,5 @@ export async function generateAiRoadmap(input: {
     throw new Error(errMsg);
   }
 
-  return mapDbRoadmap(data.roadmap as DbRoadmapRow, input.availableHoursPerWeek);
+  return mapDbRoadmap(data.roadmap as DbRoadmapRow);
 }

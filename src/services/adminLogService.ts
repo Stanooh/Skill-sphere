@@ -59,8 +59,7 @@ export async function getAdminActionLogs(): Promise<AdminActionLog[]> {
     .order('created_at', { ascending: false });
 
   if (error || !data) {
-    console.error('[adminLogService] getAdminActionLogs error:', error);
-    return [];
+    throw new Error(error?.message || 'Could not load moderation history.');
   }
 
   return (data as DbAdminLog[]).map(mapLog);
