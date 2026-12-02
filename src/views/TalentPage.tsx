@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -19,12 +19,12 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import {
   searchTalentWithOptions,
-  fetchTalentProfiles,
   createEmployerContactRequest,
 } from '@/services/talentService';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import type { TalentProfile, SkillLevel } from '@/types';
+import type { SkillLevel } from '@/types';
+import { usePublicTalent } from './usePublicTalent';
 
 const levelColors: Record<SkillLevel, 'gray' | 'green' | 'amber' | 'brand'> = {
   beginner: 'gray',
@@ -50,7 +50,7 @@ export function TalentPage() {
   const [selectedCareerArea, setSelectedCareerArea] = useState<string>('All Career Areas');
   const [sortBy, setSortBy] = useState<'recent' | 'skills' | 'recommended'>('recent');
 
-  const [selectedTalent, setSelectedTalent] = useState<TalentProfile | null>(null);
+  const [selectedTalentId, setSelectedTalentId] = useState<string | null>(null);
   const [contactSent, setContactSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
@@ -61,16 +61,8 @@ export function TalentPage() {
   const [companyName, setCompanyName] = useState('');
   const [reason, setReason] = useState('Employment opportunity');
   const [message, setMessage] = useState('');
-  const [talent, setTalent] = useState<TalentProfile[]>([]);
-  const [listingState, setListingState] = useState<'loading' | 'ready' | 'error'>('loading');
-
-  useEffect(() => {
-    let active = true;
-    fetchTalentProfiles().then((rows) => {
-      if (active) { setTalent(rows); setListingState('ready'); }
-    }).catch(() => { if (active) setListingState('error'); });
-    return () => { active = false; };
-  }, []);
+  const { talent, status: listingState, retry } = usePublicTalent();
+  const selectedTalent = talent.find((candidate) => candidate.user.id === selectedTalentId);
 
   const skills = useMemo(() => [...new Map(talent.flatMap((t) => t.skills).map((s) => [s.id, s])).values()], [talent]);
   const results = useMemo(() => searchTalentWithOptions(talent, {
@@ -109,7 +101,7 @@ export function TalentPage() {
   };
 
   const closeModal = () => {
-    setSelectedTalent(null);
+    setSelectedTalentId(null);
     setContactSent(false);
     setContactError(null);
     setEmployerName(user?.name ?? '');
@@ -209,19 +201,21 @@ export function TalentPage() {
       </div>
 
       {/* Candidates List */}
-      {listingState !== 'ready' ? (
-        <p role="status" className="card p-6">{listingState === 'loading' ? 'Loading candidates…' : 'Could not load candidates. Please refresh to try again.'}</p>
+      {listingState === 'loading' ? (
+        <p role="status" className="card p-6">Loading candidates…</p>
+      ) : listingState === 'error' ? (
+        <div className="card p-6 space-y-3">
+          <p role="alert">Could not load candidates.</p>
+          <Button variant="secondary" size="sm" onClick={retry}>Retry</Button>
+        </div>
       ) : results.length === 0 ? (
         <div className="card p-12 text-center max-w-lg mx-auto">
           <GraduationCap className="w-12 h-12 text-ink-300 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-ink mb-1">No matching candidates found</h3>
+          <h3 className="text-lg font-bold text-ink mb-1">{isFiltered ? 'No matching candidates found' : 'No candidates available'}</h3>
           <p className="text-sm text-ink-400 mb-5">
-            Only students who have made their profile public to employers appear here. Try adjusting your
-            search terms or clearing your filters.
+            {isFiltered ? 'Try adjusting your search terms or clearing your filters.' : 'Learners appear here once they approve a mentor recommendation and allow employer discovery.'}
           </p>
-          <Button variant="secondary" size="sm" onClick={clearFilters}>
-            Reset Filters
-          </Button>
+          {isFiltered && <Button variant="secondary" size="sm" onClick={clearFilters}>Reset Filters</Button>}
         </div>
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -310,7 +304,7 @@ export function TalentPage() {
                   <Button
                     size="sm"
                     className="flex-1"
-                    onClick={() => setSelectedTalent(talent)}
+                    onClick={() => setSelectedTalentId(talent.user.id)}
                   >
                     <Mail className="w-3.5 h-3.5" /> Contact
                   </Button>
@@ -323,7 +317,7 @@ export function TalentPage() {
 
       {/* Employer Contact Modal */}
       <Modal
-        open={selectedTalent !== null}
+        open={Boolean(selectedTalent)}
         onClose={closeModal}
         title={contactSent ? 'Inquiry Sent' : `Contact ${selectedTalent?.user.name}`}
         size="md"

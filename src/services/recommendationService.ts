@@ -90,11 +90,13 @@ export async function updateStudentApproval(
   id: string,
   status: Exclude<RecommendationApprovalStatus, 'pending'>,
   expectedUpdate: string,
+  allowEmployerDiscovery: boolean,
 ): Promise<StudentRecommendation | null> {
   const { data: row, error } = await createClient().rpc('respond_to_student_recommendation', {
     p_recommendation_id: id,
     p_decision: status,
     p_expected_updated_at: expectedUpdate,
+    p_allow_employer_discovery: allowEmployerDiscovery,
   }).maybeSingle<DbRecommendation>();
   if (error) throw new Error(getErrorMessage(error, 'Could not record your recommendation decision.'));
   return row ? mapRec(row) : null;

@@ -153,7 +153,7 @@ export function LearnerProfilePage() {
   };
 
   const handleToggleVisibility = async () => {
-    if (savingVisibility) return;
+    if (savingVisibility || savingRecommendationDecision) return;
     setSavingVisibility(true);
     const nextVal = !employerVisibility;
     const { error } = await createClient().from('learner_profiles')
@@ -171,13 +171,14 @@ export function LearnerProfilePage() {
 
   const handleRecommendationDecision = async (
     recId: string,
-    status: Exclude<RecommendationApprovalStatus, 'pending'>
+    status: Exclude<RecommendationApprovalStatus, 'pending'>,
+    allowEmployerDiscovery = false,
   ) => {
     const rec = recommendations.find((item) => item.id === recId);
     if (!rec || savingRecommendationDecision) return;
     setSavingRecommendationDecision(true);
     try {
-      const saved = await updateStudentApproval(recId, status, rec.updatedAt);
+      const saved = await updateStudentApproval(recId, status, rec.updatedAt, allowEmployerDiscovery);
       if (!saved) {
         const current = await fetchRecommendationsForStudent(user.id);
         const names = await fetchProfileIdentities(current.map((item) => item.mentorId));
@@ -187,6 +188,7 @@ export function LearnerProfilePage() {
         return;
       }
       setRecommendations((items) => items.map((item) => item.id === saved.id ? saved : item));
+      if (allowEmployerDiscovery) setEmployerVisibility(true);
       show(status === 'accepted' ? 'Recommendation accepted.' : 'Recommendation declined.', 'success');
     } catch (error) {
       show(error instanceof Error ? error.message : 'Could not record your decision.', 'error');
@@ -448,23 +450,22 @@ export function LearnerProfilePage() {
                 </h3>
                 {employerVisibility ? (
                   <span className="badge bg-emerald-950 text-emerald-300 border border-emerald-800 text-xs">
-                    Public to Employers
+                    Discovery Allowed
                   </span>
                 ) : (
                   <span className="badge bg-ink-100 text-ink-400 text-xs">Private</span>
                 )}
               </div>
               <p className="text-sm text-ink-400 mt-1 max-w-xl">
-                Make your professional profile, skills, portfolio, and approved mentor recommendations
-                visible to employers looking for talent on SkillSphere. Private contact details (such as
-                your email and phone) are never shown publicly.
+                Find Talents can show your name, photo, bio, location, education, learning goal, skills,
+                and approved mentor endorsements. Your email and phone stay private.
               </p>
             </div>
 
             <button
               type="button"
               onClick={handleToggleVisibility}
-              disabled={savingVisibility}
+              disabled={savingVisibility || savingRecommendationDecision}
               className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                 employerVisibility ? 'bg-brand' : 'bg-ink-200'
               }`}
@@ -504,7 +505,8 @@ export function LearnerProfilePage() {
             <div>
               <h3 className="text-lg font-semibold text-ink">Mentor Recommendations</h3>
               <p className="text-sm text-ink-400 mt-0.5">
-                Review endorsements from your mentors and control whether they appear on your public profile.
+                Review each endorsement before it can appear in Find Talents. When you accept a
+                recommendation, you can allow employers to discover your completed profile and accepted endorsements.
               </p>
             </div>
             <span className="badge bg-ink-100 text-ink-400">
@@ -597,13 +599,23 @@ export function LearnerProfilePage() {
                     )}
 
                     <div className="flex flex-wrap gap-2 pt-2 border-t border-ink-200">
+                      {!employerVisibility && (
+                        <Button
+                          size="sm"
+                          disabled={savingRecommendationDecision || savingVisibility}
+                          onClick={() => handleRecommendationDecision(rec.id, 'accepted', true)}
+                        >
+                          {isAccepted ? 'Allow Employer Discovery' : 'Accept and Allow Employer Discovery'}
+                        </Button>
+                      )}
                       {!isAccepted ? (
                         <Button
                           size="sm"
+                          variant={employerVisibility ? undefined : 'secondary'}
                           disabled={savingRecommendationDecision}
                           onClick={() => handleRecommendationDecision(rec.id, 'accepted')}
                         >
-                          Accept for Public Display
+                          {employerVisibility ? 'Accept for Public Display' : 'Accept Recommendation Only'}
                         </Button>
                       ) : (
                         <Button

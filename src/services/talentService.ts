@@ -10,9 +10,11 @@ type PublicTalentRow = {
   endorsements: TalentProfile['endorsements']; published_at: string;
 };
 
-export async function fetchTalentProfiles(studentId?: string): Promise<TalentProfile[]> {
-  const { data, error } = await createClient().rpc('list_public_talent', { p_student_id: studentId ?? null })
+export async function fetchTalentProfiles(studentId?: string, signal?: AbortSignal): Promise<TalentProfile[]> {
+  const request = createClient().rpc('list_public_talent', { p_student_id: studentId ?? null })
     .select('student_id,full_name,avatar_url,bio,location,education,learning_goal,skill_levels,skills,endorsements,published_at');
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
   if (error) throw new Error('Could not load the talent directory. Please try again.');
   if (!Array.isArray(data)) throw new Error('The directory returned an unexpected response.');
   return data.map((row: PublicTalentRow) => ({

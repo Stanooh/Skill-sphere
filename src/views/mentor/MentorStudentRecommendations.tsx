@@ -150,6 +150,8 @@ function RecommendationForm({
   );
   const careerOptions = [...new Set([...CAREER_AREAS, student.profile.learningGoal, ...careerAreas].filter(Boolean))];
   const [recommendation, setRecommendation] = useState(existingRec?.recommendation ?? '');
+  const writtenRecommendation = recommendation.trim();
+  const characterCount = [...writtenRecommendation].length;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -178,7 +180,7 @@ function RecommendationForm({
   };
 
   const handleSave = async () => {
-    if (!recommendation.trim() || recommendation.trim().length < 40) {
+    if (characterCount < 40) {
       setError('Please provide a substantive recommendation (at least 40 characters).');
       return;
     }
@@ -201,16 +203,16 @@ function RecommendationForm({
       problemSolvingAssessment: problemSolving.trim(),
       achievements,
       careerAreas,
-      recommendation: recommendation.trim(),
+      recommendation: writtenRecommendation,
     };
 
     try {
-      if (existingRec) {
-        await updateRecommendation(existingRec.id, mentorId, payload, existingRec.updatedAt);
-      } else {
-        await createRecommendation({ mentorId, studentId: student.userId, ...payload });
-      }
-      show(existingRec ? 'Recommendation updated. Changes require learner approval.' : 'Recommendation submitted for student review.', 'success');
+      const saved = existingRec
+        ? await updateRecommendation(existingRec.id, mentorId, payload, existingRec.updatedAt)
+        : await createRecommendation({ mentorId, studentId: student.userId, ...payload });
+      show(saved.studentApprovalStatus === 'pending'
+        ? 'Recommendation submitted. The learner can approve it for Find Talents.'
+        : 'Recommendation saved.', 'success');
       await onSaved();
       onClose();
     } catch (err) {
@@ -380,7 +382,7 @@ function RecommendationForm({
           onChange={(e) => setRecommendation(e.target.value)}
           placeholder="Throughout our mentorship, this student demonstrated strong problem-solving skills, consistency, and an excellent ability to apply newly learned concepts..."
         />
-        <p className="text-xs text-ink-400 mt-1">{recommendation.length} characters</p>
+        <p className="text-xs text-ink-400 mt-1">{characterCount} characters</p>
       </div>
 
       {error && (
@@ -395,7 +397,7 @@ function RecommendationForm({
           Cancel
         </Button>
         <Button onClick={handleSave} disabled={saving} className="flex-1">
-          {saving ? 'Saving...' : existingRec ? 'Update Recommendation' : 'Submit Recommendation'}
+          {saving ? 'Saving...' : existingRec ? 'Update Recommendation' : 'Submit for Publication'}
         </Button>
       </div>
     </div>
@@ -676,7 +678,7 @@ export function MentorStudentRecommendations() {
                     <div className="flex items-center gap-2">
                       {rec.studentApprovalStatus === 'accepted' && (
                         <span className="badge bg-emerald-950 text-emerald-300 border border-emerald-800 text-xs">
-                          Publicly Displayed
+                          Learner Consent Received
                         </span>
                       )}
                       {rec.studentApprovalStatus === 'declined' && (

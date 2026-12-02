@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -18,11 +18,11 @@ import { PublicBrowseLayout } from '@/components/layout/PublicBrowseLayout';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { fetchTalentProfiles } from '@/services/talentService';
 import { createEmployerContactRequest } from '@/services/contactRequestService';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import type { SkillLevel, TalentProfile } from '@/types';
+import type { SkillLevel } from '@/types';
+import { usePublicTalent } from './usePublicTalent';
 
 const levelColors: Record<SkillLevel, 'gray' | 'green' | 'amber' | 'brand'> = {
   beginner: 'gray',
@@ -32,16 +32,8 @@ const levelColors: Record<SkillLevel, 'gray' | 'green' | 'amber' | 'brand'> = {
 };
 
 export function TalentProfilePage({ studentId }: { studentId: string }) {
-  const [result, setResult] = useState<{ id: string; talent: TalentProfile | null; error?: string } | null>(null);
-  useEffect(() => {
-    let active = true;
-    fetchTalentProfiles(studentId).then((rows) => {
-      if (active) setResult({ id: studentId, talent: rows[0] ?? null });
-    }).catch(() => { if (active) setResult({ id: studentId, talent: null, error: 'Could not load this profile. Please try again.' }); });
-    return () => { active = false; };
-  }, [studentId]);
-  const loading = result?.id !== studentId;
-  const talent = result?.talent;
+  const { talent: profiles, status, retry } = usePublicTalent(studentId);
+  const talent = profiles[0];
   const recommendations = talent?.endorsements ?? [];
   const mentors = [...new Map(recommendations.map((rec) => [rec.mentorId, rec])).values()];
 
@@ -58,7 +50,7 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
   const [reason, setReason] = useState('Employment opportunity');
   const [message, setMessage] = useState('');
 
-  if (loading) {
+  if (status === 'loading') {
     return (
       <PublicBrowseLayout
         title="Loading Profile..."
@@ -71,7 +63,16 @@ export function TalentProfilePage({ studentId }: { studentId: string }) {
     );
   }
 
-  if (result?.error) return <PublicBrowseLayout title="Candidate Profile" description={result.error}><Link href="/talent">Back to candidates</Link></PublicBrowseLayout>;
+  if (status === 'error') {
+    return (
+      <PublicBrowseLayout title="Candidate Profile" description="Could not load this profile.">
+        <div className="flex items-center gap-4">
+          <Button variant="secondary" size="sm" onClick={retry}>Retry</Button>
+          <Link href="/talent">Back to candidates</Link>
+        </div>
+      </PublicBrowseLayout>
+    );
+  }
   if (!talent) {
     return (
       <PublicBrowseLayout
