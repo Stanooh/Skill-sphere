@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { checkMentorAccess } from '@/services/mentorVerificationService';
 import { deleteOwnAccount } from '@/services/accountService';
 import { DeleteAccountDialog } from '@/components/account/DeleteAccountDialog';
+import { getErrorMessage } from '@/lib/network';
 import { Trash2 } from 'lucide-react';
 import type { MentorApplicationStatus } from '@/types';
 
@@ -26,6 +27,7 @@ export function MentorAccountPage() {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const [status, setStatus] = useState<MentorApplicationStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [mentorAccess, setMentorAccess] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
@@ -35,10 +37,16 @@ export function MentorAccountPage() {
       router.replace('/login');
       return;
     }
-    checkMentorAccess().then((result) => {
+    let active = true;
+    void checkMentorAccess().then((result) => {
+      if (!active) return;
+      setStatusError(null);
       setStatus(result.status);
       setMentorAccess(result.hasAccess);
+    }).catch((error: unknown) => {
+      if (active) setStatusError(getErrorMessage(error, 'Could not load your application status.'));
     });
+    return () => { active = false; };
   }, [user, loading, router]);
 
   if (!user) return null;
@@ -47,7 +55,7 @@ export function MentorAccountPage() {
     { label: 'Name', value: user.name },
     { label: 'Email', value: user.email },
     { label: 'Role', value: user.role === 'mentor' ? 'Mentor' : 'Learner' },
-    { label: 'Application status', value: status ? statusLabels[status] : 'Loading...' },
+    { label: 'Application status', value: statusError ?? (status ? statusLabels[status] : 'Loading...') },
   ];
 
   const handleDeleteAccount = async () => {

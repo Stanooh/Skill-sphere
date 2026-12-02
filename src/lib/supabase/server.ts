@@ -1,17 +1,14 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { fetchWithNetworkHandling } from '@/lib/network';
+import { getSupabaseConfig } from './config';
 
 export async function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-  if (!supabaseUrl || !supabasePublishableKey) {
-    throw new Error('Missing Supabase server environment configuration.');
-  }
-
+  const { url, key } = getSupabaseConfig();
   const cookieStore = await cookies();
 
-  return createServerClient(supabaseUrl, supabasePublishableKey, {
+  return createServerClient(url, key, {
+    global: { fetch: fetchWithNetworkHandling },
     cookies: {
       getAll() {
         return cookieStore.getAll();

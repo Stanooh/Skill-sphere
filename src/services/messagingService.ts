@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { handleRealtimeStatus, reportNetworkError } from '@/lib/network';
 import type { Conversation, DirectMessage, ConversationParticipant } from '@/types';
 
 interface DbProfile {
@@ -312,6 +313,7 @@ export async function markConversationRead(
     .is('read_at', null);
 
   if (error) {
+    reportNetworkError(error);
     console.error('[messaging] Error marking messages read:', {
       message: error.message,
       code: error.code,
@@ -346,7 +348,7 @@ export function subscribeToConversation(
         }
       }
     )
-    .subscribe();
+    .subscribe(handleRealtimeStatus);
 
   return () => {
     void supabase.removeChannel(channel);
@@ -375,7 +377,7 @@ export function subscribeToUserConversations(
         onConversationChange();
       }
     )
-    .subscribe();
+    .subscribe(handleRealtimeStatus);
 
   return () => {
     void supabase.removeChannel(channel);

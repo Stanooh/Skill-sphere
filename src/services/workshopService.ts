@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage } from '@/lib/network';
 import type { Workshop, WorkshopStatus } from '@/types';
 
 export type WorkshopInput = Omit<Workshop, 'id' | 'mentorId' | 'registeredLearnerIds' | 'registeredCount' | 'status'>;
@@ -75,7 +76,7 @@ async function enrichWorkshops(rows: DbWorkshop[], learnerId?: string, includeJo
     includeJoinLinks ? supabase.rpc('workshop_join_links', { p_workshop_ids: workshopIds }) : Promise.resolve({ data: [], error: null }),
   ]);
   const error = identityError ?? mentorError ?? registrations.error ?? links.error;
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not load the workshop details.'));
   const joined = new Set((registrations.data ?? []).map((r) => r.workshop_id));
   const joinLinks = new Map<string, string>((links.data ?? []).map((link: { workshop_id: string; meeting_link: string }) => [link.workshop_id, link.meeting_link]));
 
@@ -109,7 +110,7 @@ export async function getMentorWorkshops(mentorId: string): Promise<Workshop[]> 
     .order('created_at', { ascending: false });
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(getErrorMessage(error, 'Could not load your workshops.'));
   }
   return enrichWorkshops(data, undefined, true);
 }
@@ -123,7 +124,7 @@ export async function getLearnerWorkshops(learnerId?: string): Promise<Workshop[
     .order('date', { ascending: true });
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(getErrorMessage(error, 'Could not load available workshops.'));
   }
   return enrichWorkshops(data, learnerId);
 }
@@ -136,7 +137,7 @@ export async function getAllWorkshops(): Promise<Workshop[]> {
     .order('created_at', { ascending: false });
 
   if (error) {
-    throw new Error(error.message);
+    throw new Error(getErrorMessage(error, 'Could not load workshops.'));
   }
   return enrichWorkshops(data);
 }
@@ -149,7 +150,7 @@ export async function getWorkshopById(workshopId: string, learnerId?: string): P
     .eq('id', workshopId)
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not load the workshop.'));
   if (!data) {
     return null;
   }
@@ -196,7 +197,7 @@ export async function saveMentorWorkshop(
       throw new Error('Capacity must cover all existing registrations. Increase the capacity and save again.');
     }
     if (error || !data) {
-      throw new Error(error?.message || 'Failed to update workshop.');
+      throw new Error(getErrorMessage(error, 'Could not update the workshop.'));
     }
     return mapWorkshop(data, undefined, undefined, input.meetingLink);
   } else {
@@ -211,7 +212,7 @@ export async function saveMentorWorkshop(
       .single();
 
     if (error || !data) {
-      throw new Error(error?.message || 'Failed to create workshop. Only approved mentors can create workshops.');
+      throw new Error(getErrorMessage(error, 'Could not create the workshop. Only approved mentors can create workshops.'));
     }
     return mapWorkshop(data, undefined, undefined, input.meetingLink);
   }
@@ -232,7 +233,7 @@ export async function setMentorWorkshopStatus(
     .single();
 
   if (error || !data) {
-    throw new Error(error?.message || 'Failed to update workshop status.');
+    throw new Error(getErrorMessage(error, 'Could not update the workshop status.'));
   }
   const [workshop] = await enrichWorkshops([data], undefined, true);
   return workshop;
@@ -249,7 +250,7 @@ export async function removeMentorWorkshop(mentorId: string, workshopId: string)
     .single();
 
   if (error) {
-    throw new Error(error.message || 'Failed to delete workshop.');
+    throw new Error(getErrorMessage(error, 'Could not delete the workshop.'));
   }
 }
 
@@ -258,7 +259,7 @@ export async function registerLearnerForWorkshop(
 ): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase.rpc('register_for_workshop', { p_workshop_id: workshopId });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not register for the workshop.'));
 }
 
 export async function leaveLearnerWorkshop(
@@ -275,6 +276,6 @@ export async function leaveLearnerWorkshop(
     .single();
 
   if (delError) {
-    throw new Error(delError.message || 'Could not leave this workshop.');
+    throw new Error(getErrorMessage(delError, 'Could not leave this workshop.'));
   }
 }

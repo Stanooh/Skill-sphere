@@ -8,6 +8,7 @@ import { getMyMentorProfile } from '@/services/mentorProfileService';
 import { getRawAuthUser } from '@/services/authService';
 import type { MentorApplicationStatus, MentorApplication } from '@/types';
 import { MentorStatusScreen } from '@/views/mentor/MentorStatusScreen';
+import { getErrorMessage } from '@/lib/network';
 
 interface MentorAccessGuardProps {
   children: ReactNode;
@@ -19,6 +20,7 @@ interface MentorAccessGuardProps {
 type GuardState =
   | { phase: 'loading' }
   | { phase: 'redirect' }
+  | { phase: 'error'; message: string }
   | { phase: 'denied'; status: MentorApplicationStatus; application: MentorApplication | null }
   | { phase: 'allowed' };
 
@@ -79,12 +81,17 @@ export function MentorAccessGuard({ children, allowPending = false, excludeAppro
       }
     };
 
-    void resolveAccess();
+    void resolveAccess().catch((error: unknown) => {
+      if (active) setState({ phase: 'error', message: getErrorMessage(error, 'Could not check your mentor access. Please refresh to try again.') });
+    });
     return () => {
       active = false;
     };
   }, [user, loading, router, allowPending, excludeApproved]);
 
+  if (state.phase === 'error') {
+    return <p role="alert" className="p-6 text-center text-sm text-red-600">{state.message}</p>;
+  }
   if (!user || state.phase === 'loading' || state.phase === 'redirect') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-ink-50">

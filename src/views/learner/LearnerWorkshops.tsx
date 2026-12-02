@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
@@ -9,6 +9,7 @@ import { Tabs, EmptyState } from '@/components/ui';
 import { BookOpen } from 'lucide-react';
 import { getLearnerWorkshops, leaveLearnerWorkshop, registerLearnerForWorkshop } from '@/services/workshopService';
 import type { Workshop } from '@/types';
+import { getErrorMessage } from '@/lib/network';
 
 export function LearnerWorkshopsPage() {
   const { user } = useAuth();
@@ -18,6 +19,7 @@ export function LearnerWorkshopsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const registrationPending = useRef(false);
 
   const loadWorkshops = useCallback(async () => {
     if (!user) return;
@@ -25,7 +27,7 @@ export function LearnerWorkshopsPage() {
       setWorkshops(await getLearnerWorkshops(user.id));
       setLoadError(null);
     }
-    catch (error) { setLoadError(error instanceof Error ? error.message : 'Could not load workshops.'); }
+    catch (error) { setLoadError(getErrorMessage(error, 'Could not load workshops.')); }
     finally { setLoading(false); }
   }, [user]);
 
@@ -49,7 +51,8 @@ export function LearnerWorkshopsPage() {
   const displayed = tab === 'upcoming' ? upcoming : tab === 'registered' ? registered : completed;
 
   const handleRegisterToggle = async (workshopId: string) => {
-    if (pendingId) return;
+    if (registrationPending.current) return;
+    registrationPending.current = true;
     setPendingId(workshopId);
     try {
       if (workshops.find((w) => w.id === workshopId)?.registeredLearnerIds.includes(user.id)) {
@@ -59,10 +62,11 @@ export function LearnerWorkshopsPage() {
         await registerLearnerForWorkshop(workshopId);
         show('Registered for workshop!', 'success');
       }
-    } catch (err) {
-      show(err instanceof Error ? err.message : 'Could not update your registration.', 'error');
+    } catch (error) {
+      show(getErrorMessage(error, 'Could not update your registration.'), 'error');
     } finally {
       await loadWorkshops();
+      registrationPending.current = false;
       setPendingId(null);
     }
   };

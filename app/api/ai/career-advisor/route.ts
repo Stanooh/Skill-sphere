@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { apiError } from '@/lib/apiError';
 import {
   createGeminiClient,
   generateContentWithFallback,
@@ -27,27 +28,29 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
   const user = auth.user;
-  if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  if (!user) return apiError('Authentication required.', 401, authError);
 
-  const { data: profile } = await supabase
+  const { data: profile, error: roleError } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', user.id)
     .maybeSingle();
+  if (roleError) return apiError('Could not verify learner access.', 500, roleError);
   if (profile?.role !== 'learner') {
     return NextResponse.json({ error: 'Learner access required.' }, { status: 403 });
   }
 
   const conversationId = parsed.data.conversationId;
   if (conversationId) {
-    const { data: owned } = await supabase
+    const { data: owned, error: lookupError } = await supabase
       .from('career_conversations')
       .select('id')
       .eq('id', conversationId)
       .eq('user_id', user.id)
       .maybeSingle();
+    if (lookupError) return apiError('Could not load the conversation.', 500, lookupError);
     if (!owned) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
   }
 
@@ -61,9 +64,9 @@ export async function POST(request: Request) {
       .order('created_at', { ascending: false }).order('role', { ascending: true })
       .limit(16) : Promise.resolve({ data: [], error: null }),
   ]);
-  if (profileError || messagesError) return NextResponse.json({ error: 'Could not load your learner context.' }, { status: 500 });
+  if (profileError || messagesError) return apiError('Could not load your learner context.', 500, profileError, messagesError);
   const { data: reserved, error: quotaError } = await supabase.rpc('reserve_ai_request', { p_endpoint: 'career-advisor' });
-  if (quotaError) return NextResponse.json({ error: 'Could not check the generation limit.' }, { status: 503 });
+  if (quotaError) return apiError('Could not check the generation limit.', 503, quotaError);
   if (!reserved) return NextResponse.json({ error: 'Hourly AI usage limit reached. Please try again later.' }, { status: 429 });
 
   const context = {
@@ -106,10 +109,10 @@ export async function POST(request: Request) {
     const { data: savedId, error: saveError } = await supabase.rpc('save_career_exchange', {
       p_conversation_id: conversationId ?? null, p_question: parsed.data.message, p_answer: response.content,
     });
-    if (saveError || !savedId) return NextResponse.json({ error: 'Could not save the conversation.' }, { status: 500 });
+    if (saveError || !savedId) return apiError('Could not save the conversation.', 500, saveError);
     return NextResponse.json({ conversationId: savedId, ...response });
   } catch (error) {
     console.error('[career-advisor] generation failed:', error instanceof Error ? error.message : String(error));
-    return NextResponse.json({ error: geminiErrorMessage(error) }, { status: 502 });
+    return apiError(geminiErrorMessage(error), 502, error);
   }
 }

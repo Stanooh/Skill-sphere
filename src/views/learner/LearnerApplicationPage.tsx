@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   FileText,
@@ -14,11 +14,17 @@ import { useToast } from '@/context/ToastContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/Button';
 import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
-import type { MentorApplication } from '@/types';
+import { CertificationEvidence } from '@/components/verification/CertificationEvidence';
+import { CertificationUploadForm } from '@/components/verification/CertificationUploadForm';
+import { isMentorCertificationEvidence, isValidMentorEvidenceUrl, MENTOR_EVIDENCE_REQUIRED } from '@/lib/mentorEvidence';
+import { getErrorMessage } from '@/lib/network';
+import type { MentorApplication, MentorCertification } from '@/types';
 import {
+  addMentorCertification,
   getMyApplication,
   getMyApplicationSkills,
   createOrUpdateApplication,
+  removeMentorCertification,
   submitApplication,
 } from '@/services/mentorVerificationService';
 
@@ -28,6 +34,9 @@ export function LearnerApplicationPage() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const pending = useRef(false);
   const [application, setApplication] = useState<MentorApplication | null>(null);
 
   const [headline, setHeadline] = useState('');
@@ -43,8 +52,10 @@ export function LearnerApplicationPage() {
 
   useEffect(() => {
     if (!user) return;
-    (async () => {
+    let active = true;
+    const load = async () => {
       const app = await getMyApplication();
+      if (!active) return;
       if (app) {
         setApplication(app);
         setHeadline(app.professionalHeadline);
@@ -60,13 +71,26 @@ export function LearnerApplicationPage() {
         }
 
         const skillData = await getMyApplicationSkills(app.id);
+        if (!active) return;
         setSelectedSkillIds(skillData.map((s) => s.skillId));
       }
+      setLoadError(null);
       setLoading(false);
-    })();
+    };
+    void load().catch((error: unknown) => {
+      if (active) {
+        setLoadError(getErrorMessage(error, 'Could not load your application. Please refresh to try again.'));
+        setLoading(false);
+      }
+    });
+    return () => { active = false; };
   }, [user, router]);
 
   if (!user) return null;
+
+  if (loadError) {
+    return <DashboardLayout restricted><p role="alert" className="text-sm text-red-600">{loadError}</p></DashboardLayout>;
+  }
 
   if (loading) {
     return (
@@ -79,10 +103,29 @@ export function LearnerApplicationPage() {
   }
 
   const isEditable = !application || application.status === 'not_applied' || application.status === 'verification_failed';
+  const savedLinks = [
+    [linkedIn, application?.linkedinUrl],
+    [github, application?.githubUrl],
+    [portfolio, application?.portfolioUrl],
+  ];
+  const hasSavedLink = savedLinks.some(([entered, saved]) =>
+    entered?.trim() === saved?.trim() && isValidMentorEvidenceUrl(saved)
+  );
+  const certificates = application?.certifications ?? [];
+  const hasEvidence = hasSavedLink || certificates.some(isMentorCertificationEvidence);
+  const evidenceExplanation = [linkedIn, github, portfolio].some(isValidMentorEvidenceUrl)
+    ? 'Save your professional details to include your link before submitting.'
+    : MENTOR_EVIDENCE_REQUIRED;
 
   const saveProfile = async () => {
-    if (!application) {
-      const app = await createOrUpdateApplication(null, {
+    if (pending.current) return;
+    pending.current = true;
+    setWorking(true);
+    const fallback = 'Could not save your application. Please try again.';
+    try {
+      // A previous request may have saved the application before its response was lost.
+      const existing = application ?? await getMyApplication();
+      const app = await createOrUpdateApplication(existing?.id ?? null, {
         professionalHeadline: headline,
         biography,
         location,
@@ -90,25 +133,41 @@ export function LearnerApplicationPage() {
         githubUrl: github,
         portfolioUrl: portfolio,
       });
-      if (app) {
-        setApplication(app);
-        show('Application created. Add the skills you want to teach below.', 'success');
-      } else {
-        show('Could not create application. Please try again.', 'error');
-      }
-    } else {
-      const app = await createOrUpdateApplication(application.id, {
-        professionalHeadline: headline,
-        biography,
-        location,
-        linkedinUrl: linkedIn,
-        githubUrl: github,
-        portfolioUrl: portfolio,
+      if (!app) throw new Error(fallback);
+      setApplication(app);
+      show(existing ? 'Profile details saved.' : 'Application created. Add the skills you want to teach below.', 'success');
+    } catch (error) {
+      show(getErrorMessage(error, fallback), 'error');
+    } finally {
+      pending.current = false;
+      setWorking(false);
+    }
+  };
+
+  const changeCertifications = async (change: (draft: MentorApplication) => Promise<MentorCertification[]>) => {
+    if (!application || !isEditable || pending.current) {
+      throw new Error('Save your professional details and wait for any current changes before updating certifications.');
+    }
+    pending.current = true;
+    setWorking(true);
+    try {
+      const certifications = await change(application);
+      setApplication((current) => current?.id === application.id ? { ...current, certifications } : current);
+    } finally {
+      pending.current = false;
+      setWorking(false);
+    }
+  };
+
+  const removeCertificate = async (certification: MentorCertification) => {
+    try {
+      await changeCertifications(async (draft) => {
+        const result = await removeMentorCertification(draft.id, certification);
+        if (result.cleanupError) show(result.cleanupError, 'error');
+        return result.certifications;
       });
-      if (app) {
-        setApplication(app);
-        show('Profile details saved.', 'success');
-      }
+    } catch (error) {
+      show(getErrorMessage(error, 'Could not remove the certification.'), 'error');
     }
   };
 
@@ -119,8 +178,13 @@ export function LearnerApplicationPage() {
   };
 
   const submit = async () => {
+    if (pending.current) return;
     if (!application) {
       show('Save your profile details first.', 'error');
+      return;
+    }
+    if (!hasEvidence) {
+      show(evidenceExplanation, 'error');
       return;
     }
     if (selectedSkillIds.length === 0) {
@@ -130,13 +194,19 @@ export function LearnerApplicationPage() {
     const selectedSkills = availableSkills
       .filter((skill) => selectedSkillIds.includes(skill.id))
       .map((skill) => ({ skillId: skill.id, skillName: skill.name }));
-    const result = await submitApplication(application.id, selectedSkills);
-    if (result.success) {
+    pending.current = true;
+    setWorking(true);
+    const fallback = 'Could not submit the application. Please try again.';
+    try {
+      const result = await submitApplication(application.id, selectedSkills);
+      if (!result.success) throw new Error(result.error || fallback);
+      setApplication({ ...application, status: 'pending_verification' });
       show('Application submitted for review.', 'success');
-      const updated = await getMyApplication();
-      if (updated) setApplication(updated);
-    } else {
-      show(result.error || 'Could not submit application. Please try again.', 'error');
+    } catch (error) {
+      show(getErrorMessage(error, fallback), 'error');
+    } finally {
+      pending.current = false;
+      setWorking(false);
     }
   };
 
@@ -196,8 +266,29 @@ export function LearnerApplicationPage() {
             </label>
           </div>
           {isEditable && (
-            <Button className="mt-5" onClick={saveProfile}>Save professional details</Button>
+            <Button className="mt-5" onClick={saveProfile} disabled={working}>Save professional details</Button>
           )}
+        </section>
+
+        <section className="card p-6 space-y-4">
+          <h2 className="text-lg font-semibold text-ink">Certifications</h2>
+          {certificates.map((certification) => (
+            <CertificationEvidence key={certification.id} certification={certification}>
+              {isEditable && (
+                <Button type="button" variant="ghost" size="sm" disabled={working}
+                  onClick={() => void removeCertificate(certification)}>
+                  Remove certification
+                </Button>
+              )}
+            </CertificationEvidence>
+          ))}
+          {isEditable && (application ? (
+            <CertificationUploadForm disabled={working} onUpload={(id, fields, file) =>
+              changeCertifications((draft) => addMentorCertification(draft, id, fields, file))
+            } />
+          ) : (
+            <p className="text-sm text-ink-400">Save your professional details before uploading a certificate.</p>
+          ))}
         </section>
 
         {/* Skill selection */}
@@ -227,8 +318,10 @@ export function LearnerApplicationPage() {
               <div>
                 <h2 className="text-lg font-semibold text-ink">Submit for review</h2>
                 <p className="mt-1 text-sm text-ink-400">An administrator will review your professional information and selected skills.</p>
+                {!hasEvidence && <p id="mentor-evidence-requirement" className="mt-2 text-sm text-ink-500">{evidenceExplanation}</p>}
               </div>
-              <Button size="lg" onClick={submit}>
+              <Button size="lg" onClick={submit} disabled={working || !application || !hasEvidence}
+                aria-describedby={!hasEvidence ? 'mentor-evidence-requirement' : undefined}>
                 <Send className="h-4 w-4" /> Submit application
               </Button>
             </div>

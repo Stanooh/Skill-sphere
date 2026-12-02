@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, reportNetworkError } from '@/lib/network';
 
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -37,9 +38,18 @@ export function createAvatarPreview(file: File): string {
   return URL.createObjectURL(file);
 }
 
+async function saveAvatarUrl(supabase: ReturnType<typeof createClient>, userId: string, avatarUrl: string | null) {
+  const fallback = 'Could not update your profile picture. Please try again.';
+  const { error: authError } = await supabase.auth.updateUser({ data: { avatar_url: avatarUrl ?? '' } });
+  if (authError) throw new Error(getErrorMessage(authError, fallback));
+  const { error } = await supabase.from('profiles').update({ avatar_url: avatarUrl })
+    .eq('id', userId).select('id').single();
+  if (error) throw new Error(getErrorMessage(error, fallback));
+}
+
 /**
  * Uploads user profile picture to Supabase Storage in bucket `avatars`.
- * Predictable path based on user UUID: `${userId}/profile_${Date.now()}.${ext}`.
+ * Each replacement uses a separate object in the user's folder.
  * Stores the avatar URL in Supabase Auth user metadata and returns the public URL.
  */
 export async function uploadUserAvatar(userId: string, file: File): Promise<AvatarUploadResult> {
@@ -50,49 +60,42 @@ export async function uploadUserAvatar(userId: string, file: File): Promise<Avat
 
   try {
     const supabase = createClient();
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-    const filePath = `${userId}/profile_${Date.now()}.${ext}`;
+    const ext = file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/png' ? 'png' : 'webp';
+    const filePath = `${userId}/profile_${crypto.randomUUID()}.${ext}`;
 
-    // Clean up old avatar files in user's directory first if any
-    try {
-      const { data: existingFiles } = await supabase.storage.from('avatars').list(userId);
-      if (existingFiles && existingFiles.length > 0) {
-        const pathsToRemove = existingFiles.map((f) => `${userId}/${f.name}`);
-        await supabase.storage.from('avatars').remove(pathsToRemove);
-      }
-    } catch {
-      // Ignore directory cleanup error if bucket/folder doesn't exist yet
-    }
+    const bucket = supabase.storage.from('avatars');
+    const { data: profile, error: lookupError } = await supabase.from('profiles').select('avatar_url')
+      .eq('id', userId).single();
+    if (lookupError) throw new Error(getErrorMessage(lookupError, 'Could not check your current profile picture.'));
 
     // Upload new image
-    const { error: uploadError } = await supabase.storage.from('avatars').upload(filePath, file, {
+    const { error: uploadError } = await bucket.upload(filePath, file, {
       cacheControl: '3600',
       upsert: true,
       contentType: file.type,
     });
 
     if (uploadError) {
-      return { success: false, error: uploadError.message || 'Failed to upload profile picture to storage.' };
+      return { success: false, error: getErrorMessage(uploadError, 'Could not upload your profile picture.') };
     }
 
     // Get public URL from avatars bucket
-    const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(filePath);
+    const { data: urlData } = bucket.getPublicUrl(filePath);
     const avatarUrl = urlData.publicUrl;
 
-    // Persist into user's profile metadata in Supabase Auth and public.profiles
-    const { error: updateAuthError } = await supabase.auth.updateUser({
-      data: { avatar_url: avatarUrl },
-    });
-
-    if (updateAuthError) {
-      return { success: false, error: 'Picture uploaded but failed to update user profile.' };
+    await saveAvatarUrl(supabase, userId, avatarUrl);
+    const prefix = bucket.getPublicUrl(userId + '/profile_').data.publicUrl;
+    if (typeof profile?.avatar_url === 'string' && profile.avatar_url.startsWith(prefix)) {
+      const oldFilename = profile.avatar_url.slice(prefix.length);
+      if (/^[\w.-]+$/.test(oldFilename)) {
+        const { error: cleanupError } = await bucket.remove([userId + '/profile_' + oldFilename]);
+        reportNetworkError(cleanupError);
+      }
     }
-
-    await supabase.from('profiles').update({ avatar_url: avatarUrl }).eq('id', userId);
 
     return { success: true, avatarUrl };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'An unexpected error occurred during avatar upload.';
+    const message = getErrorMessage(err, 'Could not save your profile picture.');
     return { success: false, error: message };
   }
 }
@@ -104,27 +107,18 @@ export async function removeUserAvatar(userId: string): Promise<{ success: boole
   try {
     const supabase = createClient();
 
-    // List and delete user files
-    try {
-      const { data: existingFiles } = await supabase.storage.from('avatars').list(userId);
-      if (existingFiles && existingFiles.length > 0) {
-        const pathsToRemove = existingFiles.map((f) => `${userId}/${f.name}`);
-        await supabase.storage.from('avatars').remove(pathsToRemove);
-      }
-    } catch {
-      // ignore
+    const bucket = supabase.storage.from('avatars');
+    const { data: existingFiles, error: listError } = await bucket.list(userId);
+    if (listError) throw new Error(getErrorMessage(listError, 'Could not find your profile picture to remove it.'));
+    await saveAvatarUrl(supabase, userId, null);
+    if (existingFiles?.length) {
+      const { error } = await bucket.remove(existingFiles.map((file) => userId + '/' + file.name));
+      if (error) throw new Error(getErrorMessage(error, 'Could not remove your profile picture from storage.'));
     }
-
-    // Clear avatar_url in Auth user metadata and public.profiles.
-    await supabase.auth.updateUser({
-      data: { avatar_url: '' },
-    });
-
-    await supabase.from('profiles').update({ avatar_url: null }).eq('id', userId);
 
     return { success: true };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to remove avatar.';
+    const message = getErrorMessage(err, 'Could not remove your profile picture.');
     return { success: false, error: message };
   }
 }

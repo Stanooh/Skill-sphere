@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, useRef, type FormEvent } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle, Mail } from 'lucide-react';
 import { AuthShell } from '@/components/auth/AuthShell';
@@ -8,14 +8,19 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { validateEmailFormat } from '@/utils/passwordValidation';
 import { requestPasswordReset } from '@/services/passwordResetService';
+import { getErrorMessage } from '@/lib/network';
+
+const resetError = 'We could not send reset instructions right now. Please try again.';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitting = useRef(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (submitting.current) return;
     setFeedback(null);
 
     const emailResult = validateEmailFormat(email);
@@ -24,6 +29,7 @@ export function ForgotPasswordPage() {
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
     try {
       const result = await requestPasswordReset(emailResult.normalized);
@@ -31,14 +37,15 @@ export function ForgotPasswordPage() {
         type: result.success ? 'success' : 'error',
         message: result.success
           ? 'If an account exists for this email, password reset instructions have been sent.'
-          : 'We could not send reset instructions right now. Please try again later.',
+          : result.error || resetError,
       });
-    } catch {
+    } catch (error) {
       setFeedback({
         type: 'error',
-        message: 'We could not send reset instructions right now. Please try again later.',
+        message: getErrorMessage(error, resetError),
       });
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };

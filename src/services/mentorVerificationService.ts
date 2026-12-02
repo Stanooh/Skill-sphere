@@ -1,10 +1,15 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, isNetworkError, NetworkError, reportNetworkError } from '@/lib/network';
+import { isCertificateDocument, isValidMentorEvidenceUrl } from '@/lib/mentorEvidence';
 import type {
   MentorApplication,
   MentorApplicationEvidence,
   MentorApplicationSkill,
   MentorApplicationStatus,
   MentorApplicationWithDetails,
+  MentorCertification,
+  MentorCertificationDecision,
+  MentorCertificationMimeType,
   MentorVerificationHistoryDB,
 } from '@/types';
 type DbApplication = {
@@ -17,6 +22,7 @@ type DbApplication = {
   linkedin_url: string | null;
   github_url: string | null;
   portfolio_url: string | null;
+  certifications?: MentorCertification[] | null;
   identity_verified: boolean;
   competency_verified: boolean;
   admin_approved: boolean;
@@ -40,6 +46,7 @@ type DbSkill = {
 };
 
 function reportError(operation: string, error: unknown): void {
+  reportNetworkError(error);
   const supabaseError = (error ?? {}) as {
     message?: unknown;
     details?: unknown;
@@ -66,22 +73,6 @@ function reportError(operation: string, error: unknown): void {
   });
 }
 
-function getUserFacingSupabaseError(error: unknown, fallback: string): string {
-  const supabaseError = error as {
-    message?: unknown;
-    details?: unknown;
-    hint?: unknown;
-    code?: unknown;
-  } | null;
-  const message = typeof supabaseError?.message === 'string' ? supabaseError.message.trim() : '';
-  const details = typeof supabaseError?.details === 'string' ? supabaseError.details.trim() : '';
-  const code = typeof supabaseError?.code === 'string' ? supabaseError.code.trim() : '';
-  if (message) {
-    return [message, details, code ? `(${code})` : ''].filter(Boolean).join(' ');
-  }
-  return fallback;
-}
-
 function mapApplication(row: DbApplication): MentorApplication {
   return {
     id: row.id,
@@ -93,6 +84,7 @@ function mapApplication(row: DbApplication): MentorApplication {
     linkedinUrl: row.linkedin_url ?? undefined,
     githubUrl: row.github_url ?? undefined,
     portfolioUrl: row.portfolio_url ?? undefined,
+    certifications: row.certifications ?? [],
     identityVerified: row.identity_verified,
     competencyVerified: row.competency_verified,
     adminApproved: row.admin_approved,
@@ -133,19 +125,20 @@ async function getAdminActorId(): Promise<string | null> {
 }
 
 export async function getMyApplication(): Promise<MentorApplication | null> {
-  const userId = await getAuthenticatedUserId();
-  if (!userId) return null;
-
   const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (isNetworkError(authError)) throw new NetworkError(authError);
+  if (!user) return null;
+
   const { data, error } = await supabase
     .from('mentor_applications')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', user.id)
     .maybeSingle();
 
   if (error) {
     reportError('load application', error);
-    return null;
+    throw new Error(getErrorMessage(error, 'Could not load your application. Please try again.'));
   }
   return data ? mapApplication(data as DbApplication) : null;
 }
@@ -160,9 +153,131 @@ export async function getMyApplicationSkills(applicationId: string): Promise<Men
 
   if (error) {
     reportError('load application skills', error);
-    return [];
+    throw new Error(getErrorMessage(error, 'Could not load your application skills. Please try again.'));
   }
   return (data as DbSkill[]).map(mapSkill);
+}
+
+const CERTIFICATE_BUCKET = 'mentor-certifications';
+
+export type MentorCertificationInput = Pick<MentorCertification, 'name' | 'institution' | 'verificationUrl' | 'credentialId'>;
+
+export async function addMentorCertification(
+  application: Pick<MentorApplication, 'id' | 'userId'>,
+  certificationId: string,
+  fields: MentorCertificationInput,
+  file: File
+): Promise<MentorCertification[]> {
+  const name = fields.name.trim();
+  const institution = fields.institution.trim();
+  const verificationUrl = fields.verificationUrl?.trim();
+  if (!name || !institution) throw new Error('Enter the certification name and issuing institution.');
+  if (verificationUrl && !isValidMentorEvidenceUrl(verificationUrl)) {
+    throw new Error('Enter a valid verification URL or leave it blank.');
+  }
+
+  const extension = file.name.toLowerCase().match(/\.(pdf|jpe?g|png)$/)?.[1];
+  if (!extension) throw new Error('Choose a PDF, JPG, JPEG or PNG certificate.');
+  const mimeType: MentorCertificationMimeType = extension === 'pdf'
+    ? 'application/pdf'
+    : extension === 'png' ? 'image/png' : 'image/jpeg';
+  if (!await isCertificateDocument(file, mimeType)) {
+    throw new Error('Choose a valid PDF, JPG, JPEG or PNG certificate of up to 10 MB.');
+  }
+
+  const supabase = createClient();
+  const bucket = supabase.storage.from(CERTIFICATE_BUCKET);
+  const path = [application.userId, application.id, certificationId + '.' + extension].join('/');
+  const { error: uploadError } = await bucket.upload(path, file, {
+    cacheControl: '0',
+    contentType: mimeType,
+    upsert: false,
+  });
+  // The same form attempt can retry an upload whose response was interrupted.
+  const duplicate = uploadError && (uploadError.status === 409
+    || ['409', 'Duplicate', 'ResourceAlreadyExists'].includes(uploadError.statusCode ?? '')
+    || /^the (?:resource|asset) already exists\.?$|^asset already exists\.?$/i.test(uploadError.message));
+  if (uploadError && !duplicate) {
+    throw new Error(getErrorMessage(uploadError, 'Could not upload the certificate. Please try again.'));
+  }
+
+  const { data, error } = await supabase.rpc('add_mentor_application_certification', {
+    p_application_id: application.id,
+    p_certification_id: certificationId,
+    p_name: name,
+    p_institution: institution,
+    p_file_name: file.name,
+    p_verification_url: verificationUrl || null,
+    p_credential_id: fields.credentialId?.trim() || null,
+  });
+  if (error || !Array.isArray(data)) {
+    if (error?.code && !isNetworkError(error)) {
+      // The policy also checks that a concurrent retry did not attach the file.
+      const { error: cleanupError } = await bucket.remove([path]);
+      reportNetworkError(cleanupError);
+    }
+    throw new Error(getErrorMessage(error, 'Could not save the certification details. Please try again.'));
+  }
+  return data as MentorCertification[];
+}
+
+export async function removeMentorCertification(
+  applicationId: string,
+  certification: MentorCertification
+): Promise<{ certifications: MentorCertification[]; cleanupError?: string }> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('remove_mentor_application_certification', {
+    p_application_id: applicationId,
+    p_certification_id: certification.id,
+  });
+  if (error || !Array.isArray(data)) {
+    throw new Error(getErrorMessage(error, 'Could not remove the certification. Please try again.'));
+  }
+
+  let cleanupError: unknown;
+  try {
+    const result = await supabase.storage.from(CERTIFICATE_BUCKET).remove([certification.filePath]);
+    cleanupError = result.error;
+  } catch (error) {
+    cleanupError = error;
+  }
+  return {
+    certifications: data as MentorCertification[],
+    cleanupError: cleanupError
+      ? getErrorMessage(cleanupError, 'The certification was removed from the application. Its file could not be deleted.')
+      : undefined,
+  };
+}
+
+export async function getMentorCertificateDocument(certification: MentorCertification): Promise<Blob> {
+  const { data, error } = await createClient().storage.from(CERTIFICATE_BUCKET)
+    .download(certification.filePath, {}, { cache: 'no-store' });
+  if (error || !data) {
+    throw new Error(getErrorMessage(error, 'Could not open the certificate. Please try again.'));
+  }
+  if (!await isCertificateDocument(data, certification.mimeType)) {
+    throw new Error('This file does not match its certificate format and cannot be opened.');
+  }
+  // Use the verified format for inline previews and keep the original bytes.
+  return new Blob([data], { type: certification.mimeType });
+}
+
+export async function adminReviewMentorCertification(
+  applicationId: string,
+  certificationId: string,
+  decision: MentorCertificationDecision,
+  feedback?: string
+): Promise<MentorCertification[]> {
+  const { data, error } = await createClient().rpc('review_mentor_application_certification', {
+    p_application_id: applicationId,
+    p_certification_id: certificationId,
+    p_decision: decision,
+    p_feedback: feedback?.trim() || null,
+  });
+  if (error || !Array.isArray(data)) {
+    throw new Error(getErrorMessage(error, 'Could not save the certification decision. Please try again.'));
+  }
+  return data as MentorCertification[];
 }
 
 export async function createOrUpdateApplication(
@@ -207,7 +322,7 @@ export async function createOrUpdateApplication(
   const { data, error } = await query;
   if (error || !data) {
     if (error) reportError('save application', error);
-    return null;
+    throw new Error(getErrorMessage(error, 'Could not save the application. Please try again.'));
   }
   return mapApplication(data as DbApplication);
 }
@@ -224,7 +339,7 @@ export async function submitApplication(
     reportError('submit application with existing RPC', error);
     return {
       success: false,
-      error: getUserFacingSupabaseError(error, 'The application could not be submitted. Please try again.'),
+      error: getErrorMessage(error, 'The application could not be submitted. Please try again.'),
     };
   }
   return { success: true };

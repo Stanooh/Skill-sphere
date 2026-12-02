@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { getRawAuthUser } from '@/services/authService';
 import type { UserRole } from '@/types';
+import { getErrorMessage } from '@/lib/network';
 
 function roleBase(role: UserRole): string {
   return role === 'learner' ? '/learner' : role === 'mentor' ? '/mentor/apply' : '/admin';
@@ -14,6 +15,7 @@ export function ProtectedRoute({ role, children }: { role: UserRole; children: R
   const { user, loading } = useAuth();
   const router = useRouter();
   const [checkingVerification, setCheckingVerification] = useState(true);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -43,15 +45,21 @@ export function ProtectedRoute({ role, children }: { role: UserRole; children: R
       }
 
       setCheckingVerification(false);
+      setVerificationError(null);
     }
 
-    checkUserVerification();
+    void checkUserVerification().catch((error: unknown) => {
+      if (isMounted) setVerificationError(getErrorMessage(error, 'Could not verify your session. Please refresh to try again.'));
+    });
 
     return () => {
       isMounted = false;
     };
   }, [user, loading, role, router]);
 
+  if (verificationError && !user) {
+    return <p role="alert" className="p-6 text-center text-sm text-red-600">{verificationError}</p>;
+  }
   if (loading || checkingVerification) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-ink-50">

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, isNetworkError, NetworkError } from '@/lib/network';
 import type { EmployerContactRequest } from '@/types';
 
 interface DbContactRequest {
@@ -47,7 +48,8 @@ export async function createEmployerContactRequest(input: {
   message: string;
 }): Promise<void> {
   const supabase = createClient();
-  const { data: authData } = await supabase.auth.getUser();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (isNetworkError(authError)) throw new NetworkError(authError);
   const senderUserId = authData.user?.id ?? null;
 
   const { error } = await supabase
@@ -66,7 +68,7 @@ export async function createEmployerContactRequest(input: {
 
   if (error) {
     console.error('[contactRequestService] createEmployerContactRequest error:', error);
-    throw new Error(error?.message || 'Could not send contact request. This learner may not be eligible.');
+    throw new Error(getErrorMessage(error, 'Could not send the contact request. This learner may not be eligible.'));
   }
 
 }
@@ -80,7 +82,7 @@ export async function getEmployerContactRequestsForLearner(learnerId: string): P
     .order('created_at', { ascending: false });
 
   if (error || !data) {
-    throw new Error(error?.message || 'Could not load your contact requests.');
+    throw new Error(getErrorMessage(error, 'Could not load your contact requests.'));
   }
 
   return (data as DbContactRequest[]).map(mapContactRequest);
@@ -94,7 +96,7 @@ export async function getAllEmployerContactRequests(): Promise<EmployerContactRe
     .order('created_at', { ascending: false });
 
   if (error || !data) {
-    throw new Error(error?.message || 'Could not load employer contact requests.');
+    throw new Error(getErrorMessage(error, 'Could not load employer contact requests.'));
   }
 
   return (data as DbContactRequest[]).map(mapContactRequest);
@@ -111,7 +113,7 @@ export async function closeContactRequest(requestId: string): Promise<EmployerCo
 
   if (error || !data) {
     console.error('[contactRequestService] closeContactRequest error:', error);
-    throw new Error(error?.message || 'Could not close the inquiry.');
+    throw new Error(getErrorMessage(error, 'Could not close the inquiry.'));
   }
 
   return mapContactRequest(data as DbContactRequest);
@@ -126,7 +128,7 @@ export async function replyToContactRequest(requestId: string, replyMessage: str
 
   if (error || !data) {
     console.error('[contactRequestService] replyToContactRequest error:', error);
-    throw new Error(error?.message || 'Failed to send reply.');
+    throw new Error(getErrorMessage(error, 'Could not send your reply.'));
   }
 
   return mapContactRequest(data);

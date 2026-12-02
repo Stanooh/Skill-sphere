@@ -26,6 +26,8 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/lib/network';
 import { Avatar } from '@/components/ui/Avatar';
 import {
   getNotifications,
@@ -98,7 +100,8 @@ export function DashboardLayout({ children, title, restricted = false }: { child
   const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
   const [notifOpenPath, setNotifOpenPath] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [notificationError, setNotificationError] = useState(false);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const { show } = useToast();
   const notifRef = useRef<HTMLDivElement>(null);
 
   const mobileOpen = mobileOpenPath === pathname;
@@ -130,8 +133,10 @@ export function DashboardLayout({ children, title, restricted = false }: { child
     const load = async () => {
       try {
         const next = await getNotifications(user.id);
-        if (active) { setNotifications(next); setNotificationError(false); }
-      } catch { if (active) setNotificationError(true); }
+        if (active) { setNotifications(next); setNotificationError(null); }
+      } catch (error) {
+        if (active) setNotificationError(getErrorMessage(error, 'Could not load notifications. Open the inbox to retry.'));
+      }
     };
     void load();
     const unsubscribe = subscribeToNotifications(user.id, () => {
@@ -171,8 +176,12 @@ export function DashboardLayout({ children, title, restricted = false }: { child
   const handleLogout = async () => {
     setNotifOpenPath(null);
     setMobileOpenPath(null);
-    await logout();
-    router.push('/login');
+    try {
+      await logout();
+      router.push('/login');
+    } catch (error) {
+      show(getErrorMessage(error, 'Could not sign out. Please try again.'), 'error');
+    }
   };
 
   const handleNotifClick = () => {
@@ -183,10 +192,10 @@ export function DashboardLayout({ children, title, restricted = false }: { child
 
   const handleMarkAllRead = () => {
     if (!user || unreadCount === 0) return;
-    void markAllNotificationsRead(user.id).then((ok) => {
-      if (ok) {
-        setNotifications((current) => current.map((n) => ({ ...n, read: true })));
-      } else setNotificationError(true);
+    void markAllNotificationsRead(user.id).then(() => {
+      setNotifications((current) => current.map((n) => ({ ...n, read: true })));
+    }).catch((error: unknown) => {
+      setNotificationError(getErrorMessage(error, 'Could not update notifications. Open the inbox to retry.'));
     });
   };
 
@@ -317,7 +326,7 @@ export function DashboardLayout({ children, title, restricted = false }: { child
                   </div>
                   <div className="max-h-[65dvh] sm:max-h-80 overflow-y-auto scrollbar-thin">
                     {notificationError ? (
-                      <p role="alert" className="px-4 py-6 text-sm text-center">Could not update notifications. Open the inbox to retry.</p>
+                      <p role="alert" className="px-4 py-6 text-sm text-center">{notificationError}</p>
                     ) : notifications.length === 0 ? (
                       <p className="px-4 py-6 text-sm text-ink-400 text-center">No notifications</p>
                     ) : (
@@ -327,7 +336,12 @@ export function DashboardLayout({ children, title, restricted = false }: { child
                           type="button"
                           onClick={async () => {
                             if (!n.read && user) {
-                              if (!await markNotificationRead(user.id, n.id)) { setNotificationError(true); return; }
+                              try {
+                                await markNotificationRead(user.id, n.id);
+                              } catch (error) {
+                                setNotificationError(getErrorMessage(error, 'Could not update this notification. Open the inbox to retry.'));
+                                return;
+                              }
                               setNotifications((current) => current.map((item) => item.id === n.id ? { ...item, read: true } : item));
                             }
                             closeNotif();

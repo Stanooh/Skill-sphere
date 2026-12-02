@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { isUserRole } from '@/lib/supabase/authorization';
+import { fetchWithNetworkHandling, getErrorMessage } from '@/lib/network';
+import { getAuthErrorMessage } from '@/lib/supabase/authErrors';
+import { getSupabaseConfig } from '@/lib/supabase/config';
 import { getAuthBaseUrl } from '@/utils/authUrl';
 
 export async function GET(request: NextRequest) {
@@ -21,19 +24,19 @@ export async function GET(request: NextRequest) {
   if (error) {
     return NextResponse.redirect(
       new URL(
-        `/login?error=${encodeURIComponent(errorDescription || 'Email verification failed or link expired.')}`,
+        `/login?error=${encodeURIComponent(getErrorMessage(errorDescription, 'Email verification failed or the link expired.'))}`,
         effectiveOrigin
       )
     );
   }
 
   if (code || tokenHash) {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+    const { url, key } = getSupabaseConfig();
 
     const response = NextResponse.redirect(new URL('/login', effectiveOrigin));
 
-    const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    const supabase = createServerClient(url, key, {
+      global: { fetch: fetchWithNetworkHandling },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -82,7 +85,7 @@ export async function GET(request: NextRequest) {
         });
       }
 
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
         .select('role')
         .eq('id', data.user.id)
@@ -98,7 +101,8 @@ export async function GET(request: NextRequest) {
       } else if (profile?.role === 'admin') {
         targetPath = '/admin/dashboard';
       } else if (!isUserRole(profile?.role)) {
-        targetPath = '/login?error=Your account profile is unavailable.';
+        const message = getErrorMessage(profileError, 'Your account profile is unavailable.');
+        targetPath = '/login?error=' + encodeURIComponent(message);
       }
 
       return NextResponse.redirect(
@@ -111,7 +115,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.redirect(
       new URL(
-        `/login?error=${encodeURIComponent(exchangeError?.message || 'Email verification failed or the link has expired.')}`,
+        `/login?error=${encodeURIComponent(getAuthErrorMessage(exchangeError, 'Email verification failed or the link has expired.'))}`,
         effectiveOrigin
       )
     );

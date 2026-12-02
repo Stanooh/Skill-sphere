@@ -17,6 +17,7 @@ import {
 } from 'react';
 import type { User, UserRole } from '@/types';
 import { createClient } from '@/lib/supabase/client';
+import { reportNetworkError } from '@/lib/network';
 import * as authService from '@/services/authService';
 
 interface AuthContextValue {
@@ -43,33 +44,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Subscribe to Supabase Auth state changes
   useEffect(() => {
-    const supabase = createClient();
+    let active = true;
+    let check = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    // Initial session check
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user && data.user.email_confirmed_at) {
-        authService.getCurrentUser().then((u) => {
-          setUser(u);
-          setLoading(false);
-        });
+    async function refreshSession() {
+      const request = ++check;
+      try {
+        const current = await authService.getCurrentUser();
+        if (active && request === check) setUser(current);
+      } catch (error) {
+        if (active && request === check) reportNetworkError(error);
+      } finally {
+        if (active && request === check) setLoading(false);
+      }
+    }
+
+    const supabase = createClient();
+    void refreshSession();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      clearTimeout(timer);
+      check += 1;
+      if (session?.user && session.user.email_confirmed_at) {
+        // Wait for Supabase to finish its auth callback before making another auth call.
+        timer = setTimeout(() => void refreshSession(), 0);
       } else {
         setUser(null);
         setLoading(false);
       }
     });
 
-    // Live listener for sign-in / sign-out / token refresh
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user && session.user.email_confirmed_at) {
-        authService.getCurrentUser().then((u) => setUser(u));
-      } else {
-        setUser(null);
-      }
-    });
-
     return () => {
+      active = false;
+      clearTimeout(timer);
       subscription.unsubscribe();
     };
   }, []);
@@ -103,8 +112,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshUser = useCallback(async () => {
-    const u = await authService.getCurrentUser();
-    setUser(u);
+    try {
+      setUser(await authService.getCurrentUser());
+    } catch (error) {
+      reportNetworkError(error);
+    }
   }, []);
 
   const resendVerification = useCallback(async (email: string) => {

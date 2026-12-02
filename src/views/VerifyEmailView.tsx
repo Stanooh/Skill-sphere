@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Mail, GraduationCap, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
+import { getErrorMessage } from '@/lib/network';
 
 export function VerifyEmailView() {
   const searchParams = useSearchParams();
@@ -14,6 +15,7 @@ export function VerifyEmailView() {
   const { resendVerification } = useAuth();
 
   const [isResending, setIsResending] = useState(false);
+  const resending = useRef(false);
   const [cooldown, setCooldown] = useState(0);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -26,7 +28,8 @@ export function VerifyEmailView() {
   }, [cooldown]);
 
   const handleResend = async () => {
-    if (!email || cooldown > 0 || isResending) return;
+    if (!email || cooldown > 0 || resending.current) return;
+    resending.current = true;
     setIsResending(true);
     setFeedback(null);
 
@@ -35,7 +38,7 @@ export function VerifyEmailView() {
       if (res.success) {
         setFeedback({
           type: 'success',
-          message: 'A fresh verification link has been sent to your email address.',
+          message: 'If this account still needs verification, check your inbox for a new link.',
         });
         setCooldown(60); // 60 seconds cooldown
       } else {
@@ -44,12 +47,13 @@ export function VerifyEmailView() {
           message: res.error || 'Failed to resend verification email. Please try again later.',
         });
       }
-    } catch {
+    } catch (error) {
       setFeedback({
         type: 'error',
-        message: 'Network error while requesting verification link.',
+        message: getErrorMessage(error, 'Could not resend your verification email. Please try again.'),
       });
     } finally {
+      resending.current = false;
       setIsResending(false);
     }
   };
@@ -74,7 +78,7 @@ export function VerifyEmailView() {
           <div className="space-y-2">
             <h1 className="text-2xl font-bold text-ink">Verify your email address</h1>
             <p className="text-sm text-ink-500 max-w-sm mx-auto">
-              We have sent an authentication link to:
+              Check for a verification link at
             </p>
             {email ? (
               <p className="font-semibold text-brand-900 bg-brand-50/60 py-1.5 px-3 rounded-lg inline-block text-sm">

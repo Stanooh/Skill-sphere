@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, handleRealtimeStatus } from '@/lib/network';
 import {
   fetchRecommendationsForMentor,
   createRecommendation,
@@ -213,7 +214,7 @@ function RecommendationForm({
       await onSaved();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save recommendation.');
+      setError(getErrorMessage(err, 'Could not save the recommendation.'));
     } finally {
       setSaving(false);
     }
@@ -429,7 +430,7 @@ export function MentorStudentRecommendations() {
         setLoading(false);
       }, (error: unknown) => {
         if (!current()) return;
-        setLoadError(error instanceof Error ? error.message : 'Failed to load student data.');
+        setLoadError(getErrorMessage(error, 'Could not load student data.'));
         setLoading(false);
       });
   }, [user]);
@@ -458,7 +459,7 @@ export function MentorStudentRecommendations() {
           void loadData();
         }
       )
-      .subscribe();
+      .subscribe(handleRealtimeStatus);
 
     return () => {
       void supabase.removeChannel(channel);

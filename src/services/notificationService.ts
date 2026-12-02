@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, handleRealtimeStatus } from '@/lib/network';
 import type { Notification } from '@/types';
 
 type DbNotification = {
@@ -41,12 +42,12 @@ export async function getNotifications(userId: string): Promise<Notification[]> 
 
   if (error) {
     reportError('load notifications', error);
-    throw new Error('Could not load notifications.');
+    throw new Error(getErrorMessage(error, 'Could not load your notifications. Please try again.'));
   }
   return (data as DbNotification[]).map(mapNotification);
 }
 
-export async function markNotificationRead(userId: string, notificationId: string): Promise<boolean> {
+export async function markNotificationRead(userId: string, notificationId: string): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase
     .from('notifications')
@@ -57,12 +58,11 @@ export async function markNotificationRead(userId: string, notificationId: strin
 
   if (error) {
     reportError('mark notification read', error);
-    return false;
+    throw new Error(getErrorMessage(error, 'Could not update this notification. Please retry.'));
   }
-  return true;
 }
 
-export async function markAllNotificationsRead(userId: string): Promise<boolean> {
+export async function markAllNotificationsRead(userId: string): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase
     .from('notifications')
@@ -72,9 +72,8 @@ export async function markAllNotificationsRead(userId: string): Promise<boolean>
 
   if (error) {
     reportError('mark all notifications read', error);
-    return false;
+    throw new Error(getErrorMessage(error, 'Could not mark notifications as read. Please retry.'));
   }
-  return true;
 }
 
 export function subscribeToNotifications(userId: string, onChange: () => void): () => void {
@@ -87,7 +86,7 @@ export function subscribeToNotifications(userId: string, onChange: () => void): 
       { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
       onChange
     )
-    .subscribe();
+    .subscribe(handleRealtimeStatus);
 
   return () => {
     void supabase.removeChannel(channel);

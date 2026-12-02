@@ -411,6 +411,24 @@ export interface MentorApplicationSkill {
   reviewedAt?: string;
 }
 
+export type MentorCertificationDecision = 'approved' | 'rejected' | 'needs_clarification';
+export type MentorCertificationMimeType = 'application/pdf' | 'image/jpeg' | 'image/png';
+
+export interface MentorCertification {
+  id: string;
+  name: string;
+  institution: string;
+  filePath: string;
+  fileName: string;
+  mimeType: MentorCertificationMimeType;
+  verificationUrl?: string;
+  credentialId?: string;
+  status: 'pending' | MentorCertificationDecision;
+  feedback?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
 export interface MentorApplication {
   id: string;
   userId: string;
@@ -421,6 +439,7 @@ export interface MentorApplication {
   linkedinUrl?: string;
   githubUrl?: string;
   portfolioUrl?: string;
+  certifications: MentorCertification[];
   identityVerified: boolean;
   competencyVerified: boolean;
   adminApproved: boolean;

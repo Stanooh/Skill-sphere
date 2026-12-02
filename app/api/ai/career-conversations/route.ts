@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { apiError } from '@/lib/apiError';
 
 export async function GET() {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (!auth.user) return apiError('Authentication required.', 401, authError);
 
   const { data, error } = await supabase
     .from('career_conversations')
@@ -13,6 +14,6 @@ export async function GET() {
     .order('updated_at', { ascending: false })
     .order('created_at', { referencedTable: 'career_messages', ascending: true })
     .order('role', { referencedTable: 'career_messages', ascending: false });
-  if (error) return NextResponse.json({ error: 'Could not load conversations.' }, { status: 500 });
+  if (error) return apiError('Could not load conversations.', 500, error);
   return NextResponse.json({ conversations: data ?? [] });
 }

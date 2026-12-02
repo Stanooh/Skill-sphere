@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, handleRealtimeStatus, requestJson } from '@/lib/network';
 import type { SkillLevel } from '@/types';
 
 export interface RoadmapTopicItem {
@@ -156,7 +157,7 @@ export async function getLearnerProgressSummary(userId: string): Promise<Learner
   ]);
 
   const error = roadmapsRes.error ?? progressRes.error ?? sessionsRes.error ?? profileRes.error;
-  if (error) throw new Error('Could not load your roadmaps and progress.');
+  if (error) throw new Error(getErrorMessage(error, 'Could not load your roadmaps and progress.'));
   const roadmapRows = (roadmapsRes.data ?? []) as DbRoadmapRow[];
   const progressRows = (progressRes.data ?? []) as DbProgressRow[];
 
@@ -308,7 +309,8 @@ export async function toggleRoadmapItemProgress(input: {
   itemType: 'topic' | 'exercise' | 'project' | 'milestone';
   completed: boolean;
 }): Promise<boolean> {
-  const response = await fetch(`/api/ai/roadmaps/${input.roadmapId}/progress`, {
+  const fallback = 'Could not save progress. Please try again.';
+  const result = await requestJson<{ success?: boolean }>(`/api/ai/roadmaps/${input.roadmapId}/progress`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -317,11 +319,8 @@ export async function toggleRoadmapItemProgress(input: {
       itemType: input.itemType,
       completed: input.completed,
     }),
-  });
-  if (!response.ok) {
-    const err = await response.json().catch(() => null);
-    throw new Error(err?.error || 'Could not save progress.');
-  }
+  }, fallback);
+  if (result.success !== true) throw new Error(fallback);
   return true;
 }
 
@@ -334,7 +333,7 @@ export function subscribeToRoadmapProgress(userId: string, onChange: () => void)
       { event: '*', schema: 'public', table: 'roadmap_progress', filter: `user_id=eq.${userId}` },
       onChange
     )
-    .subscribe();
+    .subscribe(handleRealtimeStatus);
 
   return () => {
     void supabase.removeChannel(channel);

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage } from '@/lib/network';
 import type { StudentRecommendation, RecommendationApprovalStatus } from '@/types';
 
 type DbRecommendation = {
@@ -50,7 +51,7 @@ async function listRecommendations(column?: 'student_id' | 'mentor_id', id?: str
   let query = createClient().from('student_recommendations').select('*');
   if (column && id) query = query.eq(column, id);
   const { data, error } = await query.order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not load recommendations.'));
   return (data ?? []).map(mapRec);
 }
 
@@ -61,26 +62,28 @@ export const fetchAllRecommendations = () => listRecommendations();
 export async function createRecommendation(data: RecommendationContent & { mentorId: string; studentId: string }) {
   const { data: row, error } = await createClient().from('student_recommendations')
     .insert({ mentor_id: data.mentorId, student_id: data.studentId, ...contentValues(data) }).select('*').single();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not create the recommendation.'));
   return mapRec(row);
 }
 
 export async function updateRecommendation(id: string, mentorId: string, data: RecommendationContent, expectedUpdate: string) {
   const { data: row, error } = await createClient().from('student_recommendations').update(contentValues(data))
     .eq('id', id).eq('mentor_id', mentorId).eq('updated_at', expectedUpdate).select('*').single();
-  if (error) throw new Error(error.code === 'PGRST116' ? 'This recommendation changed. Refresh before editing it again.' : error.message);
+  if (error) throw new Error(error.code === 'PGRST116'
+    ? 'This recommendation changed. Refresh before editing it again.'
+    : getErrorMessage(error, 'Could not update the recommendation.'));
   return mapRec(row);
 }
 
 export async function withdrawRecommendation(id: string, mentorId: string) {
   const { error } = await createClient().from('student_recommendations').delete()
     .eq('id', id).eq('mentor_id', mentorId).select('id').single();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not withdraw the recommendation.'));
 }
 
 export async function adminDeleteRecommendation(id: string, note: string) {
   const { error } = await createClient().rpc('admin_remove_recommendation', { p_id: id, p_note: note });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not remove the recommendation.'));
 }
 
 export async function updateStudentApproval(
@@ -93,6 +96,6 @@ export async function updateStudentApproval(
     p_decision: status,
     p_expected_updated_at: expectedUpdate,
   }).maybeSingle<DbRecommendation>();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(getErrorMessage(error, 'Could not record your recommendation decision.'));
   return row ? mapRec(row) : null;
 }

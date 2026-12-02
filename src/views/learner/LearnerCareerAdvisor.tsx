@@ -18,6 +18,7 @@ import {
 import { askCareerAdvisor, getAiRoadmaps } from '@/services/ai/aiFeatureClient';
 import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, requestJson } from '@/lib/network';
 import type { SkillLevel } from '@/types';
 
 const suggestedQuestions = [
@@ -29,6 +30,13 @@ const suggestedQuestions = [
   'How do I prepare for a software engineering career?',
 ];
 
+type SavedConversations = {
+  conversations: Array<{
+    id: string;
+    career_messages: Array<{ role: 'user' | 'assistant'; content: string; created_at: string }>;
+  }>;
+};
+
 export function LearnerCareerAdvisorPage() {
   const catalogue = useSkillCatalogue();
   const { user } = useAuth();
@@ -36,6 +44,8 @@ export function LearnerCareerAdvisorPage() {
   const router = useRouter();
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const requestPending = useRef(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
   const [conversationId, setConversationId] = useState<string>();
@@ -72,12 +82,10 @@ export function LearnerCareerAdvisorPage() {
         .eq('user_id', user.id)
         .maybeSingle(),
       getAiRoadmaps(),
-      fetch('/api/ai/career-conversations')
-        .then((response) => (response.ok ? response.json() : null))
-        .catch(() => null),
+      requestJson<SavedConversations>('/api/ai/career-conversations', {}, 'Could not load your conversations.'),
     ]).then(([lpRes, roadmaps, convResult]) => {
       if (!active) return;
-      if (lpRes.error || !convResult) throw new Error('Could not load your saved advisor context.');
+      if (lpRes.error) throw new Error(getErrorMessage(lpRes.error, 'Could not load your saved advisor context.'));
 
       const lp = lpRes.data;
       if (lp) {
@@ -97,9 +105,7 @@ export function LearnerCareerAdvisorPage() {
         setLatestRoadmapGoal(roadmaps[0].careerPath);
       }
 
-      const latest = (convResult as {
-        conversations?: Array<{ id: string; career_messages: Array<{ role: 'user' | 'assistant'; content: string; created_at: string }> }>;
-      } | null)?.conversations?.[0];
+      const latest = convResult.conversations?.[0];
       if (latest) {
         setConversationId(latest.id);
         setMessages(
@@ -114,7 +120,7 @@ export function LearnerCareerAdvisorPage() {
     }).catch((error: unknown) => {
       if (active) {
         setProfileLoading(false);
-        setErrorMsg(error instanceof Error ? error.message : 'Could not load your saved advisor context.');
+        setErrorMsg(getErrorMessage(error, 'Could not load your saved advisor context.'));
       }
     });
 
@@ -141,7 +147,8 @@ export function LearnerCareerAdvisorPage() {
 
   const sendQuestion = async (question: string, appendUserBubble: boolean) => {
     const trimmed = question.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || requestPending.current) return;
+    requestPending.current = true;
     setLoading(true);
     setErrorMsg(null);
     setLastFailedQuestion(null);
@@ -156,11 +163,12 @@ export function LearnerCareerAdvisorPage() {
       setConversationId(result.conversationId);
       setMessages((current) => [...current, result.message]);
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Could not get a career response.';
+      const msg = getErrorMessage(error, 'Could not get a career response.');
       setErrorMsg(msg);
       setLastFailedQuestion(trimmed);
       show(msg, 'error');
     } finally {
+      requestPending.current = false;
       setLoading(false);
     }
   };
@@ -168,7 +176,7 @@ export function LearnerCareerAdvisorPage() {
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = input.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || requestPending.current) return;
     setInput('');
     await sendQuestion(trimmed, true);
   };
@@ -178,11 +186,27 @@ export function LearnerCareerAdvisorPage() {
   };
 
   const handleClear = async () => {
-    if (conversationId) {
-      await fetch(`/api/ai/career-conversations/${conversationId}`, { method: 'DELETE' });
+    if (requestPending.current) return;
+    requestPending.current = true;
+    setClearing(true);
+    const fallback = 'Could not delete the conversation. Please try again.';
+    try {
+      if (conversationId) {
+        const result = await requestJson<{ success?: boolean }>(
+          `/api/ai/career-conversations/${conversationId}`, { method: 'DELETE' }, fallback
+        );
+        if (result.success !== true) throw new Error(fallback);
+      }
+      setConversationId(undefined);
+      setMessages([getWelcomeMessage(user.name)]);
+      setErrorMsg(null);
+      setLastFailedQuestion(null);
+    } catch (error) {
+      show(getErrorMessage(error, fallback), 'error');
+    } finally {
+      requestPending.current = false;
+      setClearing(false);
     }
-    setConversationId(undefined);
-    setMessages(user ? [getWelcomeMessage(user.name)] : []);
   };
 
   return (
@@ -191,7 +215,7 @@ export function LearnerCareerAdvisorPage() {
         title="AI Career Advisor"
         description="Get personalized career guidance based on your skills, goals, and progress."
         action={
-          <Button variant="secondary" size="sm" onClick={handleClear}>
+          <Button variant="secondary" size="sm" disabled={loading || clearing} onClick={handleClear}>
             <Trash2 className="w-4 h-4" /> New Conversation
           </Button>
         }

@@ -1,4 +1,5 @@
 import type { CareerAdvisorMessage, LearningRoadmap } from '@/types';
+import { requestJson } from '@/lib/network';
 
 const CLIENT_TIMEOUT_MS = 60_000;
 
@@ -26,30 +27,6 @@ type DbRoadmapRow = {
     }>;
   };
 };
-
-async function fetchJsonWithTimeout(
-  url: string,
-  init: RequestInit,
-  timeoutMs = CLIENT_TIMEOUT_MS
-): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      ...init,
-      signal: controller.signal,
-    });
-    const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    return { ok: response.ok, status: response.status, data };
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('The request timed out. Please try again.');
-    }
-    throw new Error('Network error while contacting the AI service. Please try again.');
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 type DbProgressRow = {
   roadmap_id: string;
@@ -103,15 +80,15 @@ export async function askCareerAdvisor(
   message: string,
   conversationId?: string
 ): Promise<{ conversationId: string; message: CareerAdvisorMessage }> {
-  const { ok, data } = await fetchJsonWithTimeout('/api/ai/career-advisor', {
+  const fallback = 'Could not get a career response.';
+  const data = await requestJson<Record<string, unknown>>('/api/ai/career-advisor', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, conversationId }),
-  });
+  }, fallback, CLIENT_TIMEOUT_MS);
 
-  if (!ok || !data || typeof data.content !== 'string' || typeof data.conversationId !== 'string') {
-    const errMsg = typeof data?.error === 'string' ? data.error : 'Could not get a career response.';
-    throw new Error(errMsg);
+  if (typeof data.content !== 'string' || typeof data.conversationId !== 'string') {
+    throw new Error(fallback);
   }
 
   return {
@@ -127,9 +104,12 @@ export async function askCareerAdvisor(
 }
 
 export async function getAiRoadmaps(): Promise<LearningRoadmap[]> {
-  const { ok, data } = await fetchJsonWithTimeout('/api/ai/roadmaps', { method: 'GET' }, 15_000);
-  if (!ok || !data || !Array.isArray(data.roadmaps) || !Array.isArray(data.progress)) {
-    throw new Error('Could not load your saved roadmaps and progress.');
+  const fallback = 'Could not load your saved roadmaps and progress.';
+  const data = await requestJson<{ roadmaps: DbRoadmapRow[]; progress: DbProgressRow[] }>(
+    '/api/ai/roadmaps', { method: 'GET' }, fallback, 15_000
+  );
+  if (!Array.isArray(data.roadmaps) || !Array.isArray(data.progress)) {
+    throw new Error(fallback);
   }
   const rows: DbRoadmapRow[] = data.roadmaps;
   const progressRows: DbProgressRow[] = data.progress;
@@ -147,16 +127,13 @@ export async function generateAiRoadmap(input: {
   existingSkills: string[];
   interests: string[];
 }): Promise<LearningRoadmap> {
-  const { ok, data } = await fetchJsonWithTimeout('/api/ai/roadmaps', {
+  const fallback = 'Could not generate a roadmap.';
+  const data = await requestJson<{ roadmap?: DbRoadmapRow }>('/api/ai/roadmaps', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
-  });
+  }, fallback, CLIENT_TIMEOUT_MS);
 
-  if (!ok || !data || !data.roadmap) {
-    const errMsg = typeof data?.error === 'string' ? data.error : 'Could not generate a roadmap.';
-    throw new Error(errMsg);
-  }
-
-  return mapDbRoadmap(data.roadmap as DbRoadmapRow);
+  if (!data.roadmap?.id || !Array.isArray(data.roadmap.roadmap_data?.stages)) throw new Error(fallback);
+  return mapDbRoadmap(data.roadmap);
 }

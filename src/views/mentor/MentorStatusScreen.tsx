@@ -12,6 +12,7 @@ import {
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { CertificationEvidence } from '@/components/verification/CertificationEvidence';
 import type { MentorApplicationStatus, MentorApplication } from '@/types';
 
 interface StatusConfig {
@@ -83,6 +84,7 @@ export function MentorStatusScreen({
 }) {
   const config = statusConfigs[status] ?? statusConfigs.not_applied!;
   const Icon = config.icon;
+  const certifications = application?.certifications ?? [];
 
   return (
     <DashboardLayout restricted>
@@ -131,6 +133,15 @@ export function MentorStatusScreen({
             </Link>
           )}
         </div>
+
+        {certifications.length > 0 && (
+          <section className="card mt-6 space-y-3 p-6">
+            <h3 className="font-semibold text-ink">Certifications</h3>
+            {certifications.map((certification) => (
+              <CertificationEvidence key={certification.id} certification={certification} />
+            ))}
+          </section>
+        )}
 
         {/* Timeline of application states */}
         <div className="card p-6 mt-6">

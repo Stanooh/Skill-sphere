@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, type FormEvent } from 'react';
+import { useState, useMemo, useRef, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, Compass, GraduationCap as LearnerIcon } from 'lucide-react';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { validatePasswordStrength, validateEmailFormat } from '@/utils/passwordValidation';
 import type { UserRole } from '@/types';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { getErrorMessage } from '@/lib/network';
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -30,6 +31,7 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitting = useRef(false);
 
   // Real-time password evaluation
   const passwordStrength = useMemo(() => {
@@ -43,6 +45,7 @@ export function RegisterPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
     setError('');
     setEmailError('');
 
@@ -65,6 +68,7 @@ export function RegisterPage() {
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
     try {
       const res = await register(
@@ -81,7 +85,7 @@ export function RegisterPage() {
       }
 
       if (res.needsEmailVerification) {
-        show('Registration submitted! Please verify your email address to continue.', 'info');
+        show('Check your email for a verification link. If you already have an account, you can sign in.', 'info');
         const nextPath = searchParams.get('next');
         const safeNextPath =
           nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '';
@@ -91,6 +95,7 @@ export function RegisterPage() {
       }
 
       if (res.user) {
+        if (res.avatarError) show(res.avatarError, 'error');
         show(`Account created. Welcome, ${res.user.name.split(' ')[0]}!`, 'success');
         const base = res.user.role === 'learner' ? '/learner' : res.user.role === 'mentor' ? '/mentor/apply' : '/admin';
         const nextPath = searchParams.get('next');
@@ -98,9 +103,10 @@ export function RegisterPage() {
           nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : base;
         router.push(safeNextPath);
       }
-    } catch {
-      setError('Registration failed. Please check your network and try again.');
+    } catch (error) {
+      setError(getErrorMessage(error, 'Could not create your account. Please try again.'));
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };
@@ -125,7 +131,7 @@ export function RegisterPage() {
       }
     >
       {error && (
-        <div className="mb-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
+        <div role="alert" className="mb-5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
           <p className="text-sm text-red-700">{error}</p>
         </div>

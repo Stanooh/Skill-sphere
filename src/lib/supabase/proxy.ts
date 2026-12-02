@@ -1,17 +1,15 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { fetchWithNetworkHandling, isNetworkError, NETWORK_ERROR_MESSAGE } from '@/lib/network';
+import { getSupabaseConfig } from './config';
 
 export async function updateSession(request: NextRequest) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-  if (!supabaseUrl || !supabasePublishableKey) {
-    throw new Error('Missing Supabase proxy environment configuration.');
-  }
+  const { url, key } = getSupabaseConfig();
 
   let supabaseResponse = NextResponse.next({ request });
 
-  const supabase = createServerClient(supabaseUrl, supabasePublishableKey, {
+  const supabase = createServerClient(url, key, {
+    global: { fetch: fetchWithNetworkHandling },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -46,6 +44,7 @@ export async function updateSession(request: NextRequest) {
   // Get current user claims/session
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
 
   const path = request.nextUrl.pathname;
@@ -65,6 +64,7 @@ export async function updateSession(request: NextRequest) {
       // Not authenticated -> redirect to login
       const url = request.nextUrl.clone();
       url.pathname = '/login';
+      if (isNetworkError(authError)) url.searchParams.set('error', NETWORK_ERROR_MESSAGE);
       return NextResponse.redirect(url);
     }
 
@@ -97,7 +97,8 @@ export async function updateSession(request: NextRequest) {
       } else {
         url.pathname = '/login';
         url.search = '';
-        url.searchParams.set('error', 'Your account profile could not be verified.');
+        url.searchParams.set('error', isNetworkError(profileError)
+          ? NETWORK_ERROR_MESSAGE : 'Your account profile could not be verified.');
         url.searchParams.set('next', request.nextUrl.pathname);
       }
       return NextResponse.redirect(url);

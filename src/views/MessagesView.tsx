@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { getErrorMessage } from '@/lib/network';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ConversationList } from '@/components/messaging/ConversationList';
 import { ChatView } from '@/components/messaging/ChatView';
@@ -46,7 +47,7 @@ export function MessagesView() {
         err && typeof err === 'object' && 'message' in err
           ? String((err as { message: string }).message)
           : 'Failed to load conversations from database';
-      setError(errMsg);
+      setError(getErrorMessage(err, errMsg));
       return null;
     } finally {
       setLoading(false);

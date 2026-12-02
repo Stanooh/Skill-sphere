@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
+import { getErrorMessage } from '@/lib/network';
 import {
   getNotifications,
   getNotificationHref,
@@ -33,7 +34,7 @@ export function NotificationsPage() {
       setNotifications(next);
     } catch (err) {
       console.error('[NotificationsPage] load failed:', err);
-      setError('Could not load your notifications. Please try again.');
+      setError(getErrorMessage(err, 'Could not load your notifications. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -60,13 +61,22 @@ export function NotificationsPage() {
   const unreadCount = notifications.filter((notification) => !notification.read).length;
 
   const markAllRead = async () => {
-    if (!(await markAllNotificationsRead(user.id))) { setError('Could not mark notifications as read. Please retry.'); return; }
-    setNotifications((current) => current.map((notification) => ({ ...notification, read: true })));
+    try {
+      await markAllNotificationsRead(user.id);
+      setNotifications((current) => current.map((notification) => ({ ...notification, read: true })));
+    } catch (error) {
+      setError(getErrorMessage(error, 'Could not mark notifications as read. Please retry.'));
+    }
   };
 
   const handleOpenNotification = async (notification: Notification) => {
     if (!notification.read) {
-      if (!await markNotificationRead(user.id, notification.id)) { setError('Could not update this notification. Please retry.'); return; }
+      try {
+        await markNotificationRead(user.id, notification.id);
+      } catch (error) {
+        setError(getErrorMessage(error, 'Could not update this notification. Please retry.'));
+        return;
+      }
       setNotifications((current) =>
         current.map((item) => (item.id === notification.id ? { ...item, read: true } : item))
       );

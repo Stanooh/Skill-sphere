@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { apiError } from '@/lib/apiError';
 
 const progressSchema = z.object({
   stageId: z.string().min(1).max(200),
@@ -18,8 +19,8 @@ export async function PUT(
   if (!parsed.success) return NextResponse.json({ error: 'Invalid progress update.' }, { status: 400 });
 
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (!auth.user) return apiError('Authentication required.', 401, authError);
 
   const { data: owned, error: lookupError } = await supabase
     .from('learning_roadmaps')
@@ -28,7 +29,7 @@ export async function PUT(
     .eq('user_id', auth.user.id)
     .maybeSingle();
   if (lookupError && lookupError.code !== '22P02') {
-    return NextResponse.json({ error: 'Could not load the roadmap.' }, { status: 500 });
+    return apiError('Could not load the roadmap.', 500, lookupError);
   }
   if (!owned) return NextResponse.json({ error: 'Roadmap not found.' }, { status: 404 });
 
@@ -44,7 +45,7 @@ export async function PUT(
       completed_at: parsed.data.completed ? new Date().toISOString() : null,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'roadmap_id,stage_id,item_id,item_type' });
-  if (error) return NextResponse.json({ error: 'Could not save progress.' }, { status: 500 });
+  if (error) return apiError('Could not save progress.', 500, error);
 
   return NextResponse.json({ success: true });
 }

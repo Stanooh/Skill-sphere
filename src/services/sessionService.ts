@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { handleRealtimeStatus } from '@/lib/network';
 import type { Session, SessionStatus } from '@/types';
 
 type DbSession = {
@@ -196,7 +197,7 @@ export function subscribeToSessions(
       },
       onChange
     )
-    .subscribe();
+    .subscribe(handleRealtimeStatus);
 
   return () => {
     void supabase.removeChannel(channel);

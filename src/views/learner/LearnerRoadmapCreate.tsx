@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -19,6 +19,7 @@ import { generateAiRoadmap, getAiRoadmaps } from '@/services/ai/aiFeatureClient'
 import { toggleRoadmapItemProgress } from '@/services/roadmapProgressService';
 import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage } from '@/lib/network';
 
 const steps = ['Career Path', 'Current Skills', 'Skill Level', 'Interests', 'Availability', 'Timeline'];
 
@@ -35,6 +36,7 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
   const { show } = useToast();
   const [step, setStep] = useState(0);
   const [generating, setGenerating] = useState(false);
+  const generationPending = useRef(false);
   const [genStep, setGenStep] = useState(0);
   const [savingProgress, setSavingProgress] = useState(false);
   const [progressError, setProgressError] = useState('');
@@ -64,7 +66,7 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
       getAiRoadmaps(),
     ]).then(([lpRes, roadmaps]) => {
       if (!active) return;
-      if (lpRes.error) throw new Error('Could not load your learner profile.');
+      if (lpRes.error) throw new Error(getErrorMessage(lpRes.error, 'Could not load your learner profile.'));
       const lp = lpRes.data;
       if (lp) {
         if (Array.isArray(lp.skill_ids)) setSelectedSkills(lp.skill_ids as string[]);
@@ -76,7 +78,7 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
         setExistingRoadmap(roadmaps[0]);
       }
     }).catch((error: unknown) => {
-      if (active) setGenError(error instanceof Error ? error.message : 'Could not load your saved roadmap.');
+      if (active) setGenError(getErrorMessage(error, 'Could not load your saved roadmap.'));
     });
     return () => {
       active = false;
@@ -93,7 +95,8 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
   };
 
   const handleGenerate = async () => {
-    if (generating) return;
+    if (generationPending.current) return;
+    generationPending.current = true;
     setGenerating(true);
     setGenError(null);
     setGenStep(1);
@@ -117,10 +120,11 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
       setGeneratedRoadmap(roadmap);
       show('Your personalized roadmap is ready!', 'success');
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Could not generate your roadmap.';
+      const msg = getErrorMessage(error, 'Could not generate your roadmap.');
       setGenError(msg);
       show(msg, 'error');
     } finally {
+      generationPending.current = false;
       setGenerating(false);
     }
   };

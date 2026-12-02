@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, reportNetworkError } from '@/lib/network';
 import { fetchSkillCatalogue } from '@/services/skillService';
 import type {
   Availability,
@@ -57,6 +58,7 @@ type DbMentorProfile = {
 };
 
 function reportError(operation: string, error: unknown): void {
+  reportNetworkError(error);
   console.error(`[mentor-profile] ${operation} failed`, error);
 }
 
@@ -219,7 +221,7 @@ export async function saveMentorProfile(
   if (authError || !authData.user) {
     return {
       profile: null,
-      error: 'Your session has expired. Please sign in again to save your profile.',
+      error: getErrorMessage(authError, 'Your session has expired. Please sign in again to save your profile.'),
     };
   }
   if (authData.user.id !== userId) {
@@ -240,12 +242,15 @@ export async function saveMentorProfile(
 
   if (shouldPublish) {
     // Verify mentor eligibility before publishing
-    const { data: appData } = await supabase
+    const { data: appData, error: applicationError } = await supabase
       .from('mentor_applications')
       .select('status, competency_verified, admin_approved')
       .eq('user_id', userId)
       .maybeSingle();
 
+    if (applicationError) {
+      return { profile: null, error: getErrorMessage(applicationError, 'Could not verify your approval status.') };
+    }
     if (!appData || appData.status !== 'approved' || !appData.competency_verified || !appData.admin_approved) {
       return {
         profile: null,
@@ -319,7 +324,7 @@ export async function saveMentorProfile(
 
   if (existingError) {
     reportError('check existing profile', existingError);
-    return { profile: null, error: existingError.message || 'Failed to verify existing mentor profile.' };
+    return { profile: null, error: getErrorMessage(existingError, 'Could not verify your mentor profile.') };
   }
 
   const { data, error } = existingProfile
@@ -337,7 +342,7 @@ export async function saveMentorProfile(
 
   if (error || !data) {
     if (error) reportError('save profile', error);
-    return { profile: null, error: error?.message || 'Failed to save mentor profile' };
+    return { profile: null, error: getErrorMessage(error, 'Could not save your mentor profile.') };
   }
 
   return { profile: mapProfile(data as DbMentorProfile) };
@@ -351,10 +356,11 @@ export async function syncMentorProfileAvatar(
   const { error } = await supabase
     .from('mentor_profiles')
     .update({ avatar_url: avatarUrl, updated_at: new Date().toISOString() })
-    .eq('user_id', userId);
+    .eq('user_id', userId).select('user_id').single();
 
   if (error) {
     reportError('sync avatar', error);
+    throw new Error(getErrorMessage(error, 'Could not save the picture to your mentor profile. Please try again.'));
   }
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/lib/network';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/Button';
 import { Input, Textarea } from '@/components/ui/Input';
@@ -152,7 +153,7 @@ function MentorProfileContent({
         }
       } catch (err) {
         console.error('[MentorProfile] Error loading profile:', err);
-        show('Failed to load mentor profile data. Please refresh.', 'error');
+        show(getErrorMessage(err, 'Could not load your mentor profile. Please refresh.'), 'error');
       } finally {
         if (active) setLoading(false);
       }
@@ -252,7 +253,7 @@ function MentorProfileContent({
       show('Profile saved and published successfully!', 'success');
     } catch (err) {
       console.error('[MentorProfile] Error saving profile:', err);
-      show('An unexpected error occurred while saving your profile.', 'error');
+      show(getErrorMessage(err, 'Could not save your profile. Please try again.'), 'error');
     } finally {
       setSaving(false);
     }
@@ -407,9 +408,9 @@ function MentorProfileContent({
                     try {
                       const res = await uploadUserAvatar(user.id, file);
                       if (res.success && res.avatarUrl) {
+                        await syncMentorProfileAvatar(user.id, res.avatarUrl);
                         setAvatarUrl(res.avatarUrl);
                         setLocalPhotoPreview(null);
-                        await syncMentorProfileAvatar(user.id, res.avatarUrl);
                         await refreshUser();
                         show('Profile photo uploaded!', 'success');
                       } else if (res.error) {
@@ -417,6 +418,8 @@ function MentorProfileContent({
                         show(res.error, 'error');
                       }
                       return res;
+                    } catch (error) {
+                      return { success: false, error: getErrorMessage(error, 'Could not save your profile picture.') };
                     } finally {
                       setUploadingPhoto(false);
                     }
@@ -426,15 +429,17 @@ function MentorProfileContent({
                     try {
                       const res = await removeUserAvatar(user.id);
                       if (res.success) {
+                        await syncMentorProfileAvatar(user.id, null);
                         setAvatarUrl(null);
                         setLocalPhotoPreview(null);
-                        await syncMentorProfileAvatar(user.id, null);
                         await refreshUser();
                         show('Profile photo removed.', 'info');
                       } else if (res.error) {
                         show(res.error, 'error');
                       }
                       return res;
+                    } catch (error) {
+                      return { success: false, error: getErrorMessage(error, 'Could not remove your profile picture.') };
                     } finally {
                       setUploadingPhoto(false);
                     }

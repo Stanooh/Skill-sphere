@@ -11,6 +11,7 @@ import { Send, ArrowLeft, ExternalLink, Check, CheckCheck, MessageSquare } from 
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { getErrorMessage } from '@/lib/network';
 import type { Conversation, DirectMessage } from '@/types';
 import {
   getConversationMessages,
@@ -45,12 +46,17 @@ export function ChatView({
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const sendingMessage = useRef(false);
   const [prevConvId, setPrevConvId] = useState(conversation.id);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   if (prevConvId !== conversation.id) {
     setPrevConvId(conversation.id);
     setLoading(true);
+    setLoadError(null);
+    setSendError(null);
   }
 
   const otherUser = conversation.otherUser;
@@ -69,6 +75,10 @@ export function ChatView({
       setMessages(data);
       setLoading(false);
       setTimeout(() => scrollToBottom('auto'), 50);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setLoadError(getErrorMessage(error, 'Could not load your messages. Please try again.'));
+      setLoading(false);
     });
 
     // Mark messages as read
@@ -97,21 +107,29 @@ export function ChatView({
 
   const handleSend = async () => {
     const trimmed = inputText.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sendingMessage.current) return;
 
+    sendingMessage.current = true;
     setSending(true);
-    setInputText('');
+    setSendError(null);
 
-    const sent = await sendMessage(conversation.id, currentUserId, trimmed);
-    if (sent) {
+    const fallback = 'Could not send your message. Please try again.';
+    try {
+      const sent = await sendMessage(conversation.id, currentUserId, trimmed);
+      if (!sent) throw new Error(fallback);
+      setInputText((current) => current === inputText ? '' : current);
       setMessages((prev) => {
         if (prev.some((m) => m.id === sent.id)) return prev;
         return [...prev, sent];
       });
       setTimeout(() => scrollToBottom('smooth'), 50);
       onMessageSent?.();
+    } catch (error) {
+      setSendError(getErrorMessage(error, fallback));
+    } finally {
+      sendingMessage.current = false;
+      setSending(false);
     }
-    setSending(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -167,6 +185,8 @@ export function ChatView({
           <div className="flex items-center justify-center h-full text-sm text-ink-400">
             Loading messages...
           </div>
+        ) : loadError ? (
+          <p role="alert" className="text-sm text-red-600">{loadError}</p>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-8 space-y-3">
             <div className="w-12 h-12 rounded-full bg-brand/10 flex items-center justify-center text-brand">
@@ -222,6 +242,7 @@ export function ChatView({
 
       {/* Message Composer */}
       <div className="p-4 bg-ink-800 border-t border-ink-200 shrink-0">
+        {sendError && <p role="alert" className="mb-2 text-sm text-red-600">{sendError}</p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();

@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/Button';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { validatePasswordStrength } from '@/utils/passwordValidation';
 import { establishRecoverySession, updatePassword } from '@/services/passwordResetService';
+import { getErrorMessage, isNetworkError } from '@/lib/network';
 
-type PageState = 'checking' | 'ready' | 'invalid' | 'success';
+type PageState = 'checking' | 'ready' | 'invalid' | 'retry' | 'success';
+const linkError = 'This password reset link is invalid or has expired.';
 
 export function ResetPasswordPage() {
   const router = useRouter();
@@ -19,28 +21,36 @@ export function ResetPasswordPage() {
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [retries, setRetries] = useState(0);
+  const submitting = useRef(false);
+  const recoveryCheck = useRef<ReturnType<typeof establishRecoverySession> | null>(null);
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let active = true;
-    void establishRecoverySession().then((result) => {
-      if (!active) return;
-      if (result.success) {
+    async function checkLink() {
+      try {
+        const result = await (recoveryCheck.current ??= establishRecoverySession());
+        if (!active) return;
+        if (!result.success) throw new Error(result.error || linkError);
         setPageState('ready');
-      } else {
-        setError(result.error || 'This password reset link is invalid or has expired.');
-        setPageState('invalid');
+      } catch (error) {
+        if (!active) return;
+        setError(getErrorMessage(error, linkError));
+        setPageState(isNetworkError(error) ? 'retry' : 'invalid');
       }
-    });
+    }
+    void checkLink();
 
     return () => {
       active = false;
       if (redirectTimer.current) clearTimeout(redirectTimer.current);
     };
-  }, []);
+  }, [retries]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (submitting.current) return;
     setError('');
 
     const strength = validatePasswordStrength(newPassword);
@@ -54,19 +64,29 @@ export function ResetPasswordPage() {
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
-    const result = await updatePassword(newPassword);
-    setIsSubmitting(false);
-
-    if (!result.success) {
-      setError(result.error || 'We could not update your password. Please request a new reset link.');
-      return;
+    const fallback = 'Could not update your password. Please try again.';
+    try {
+      const result = await updatePassword(newPassword);
+      if (!result.success) {
+        setError(result.error || fallback);
+        return;
+      }
+      setPageState('success');
+      if (result.signOutError) {
+        setError(result.signOutError);
+      } else {
+        redirectTimer.current = setTimeout(() => {
+          router.replace('/login?passwordReset=true');
+        }, 1800);
+      }
+    } catch (error) {
+      setError(getErrorMessage(error, fallback));
+    } finally {
+      submitting.current = false;
+      setIsSubmitting(false);
     }
-
-    setPageState('success');
-    redirectTimer.current = setTimeout(() => {
-      router.replace('/login?passwordReset=true');
-    }, 1800);
   };
 
   const footer = (
@@ -92,12 +112,12 @@ export function ResetPasswordPage() {
     );
   }
 
-  if (pageState === 'invalid') {
+  if (pageState === 'invalid' || pageState === 'retry') {
     return (
       <AuthShell
         eyebrow="Account recovery"
         title="Reset link unavailable"
-        description="This password reset link is invalid, expired, or has already been used."
+        description={pageState === 'retry' ? 'Your reset link could not be checked.' : linkError}
         footer={footer}
       >
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
@@ -106,9 +126,20 @@ export function ResetPasswordPage() {
             <p>{error}</p>
           </div>
         </div>
-        <Link href="/forgot-password" className="mt-5 block text-center text-sm font-semibold text-[#980868] hover:underline">
-          Request another reset link
-        </Link>
+        {pageState === 'retry' ? (
+          <Button type="button" fullWidth className="mt-5" onClick={() => {
+            recoveryCheck.current = null;
+            setError('');
+            setPageState('checking');
+            setRetries((count) => count + 1);
+          }}>
+            Retry
+          </Button>
+        ) : (
+          <Link href="/forgot-password" className="mt-5 block text-center text-sm font-semibold text-[#980868] hover:underline">
+            Request another reset link
+          </Link>
+        )}
       </AuthShell>
     );
   }
@@ -118,9 +149,10 @@ export function ResetPasswordPage() {
       <AuthShell
         eyebrow="Password updated"
         title="Your password has been changed"
-        description="Your password was updated securely. Redirecting you to sign in..."
+        description={error ? 'Your password was updated.' : 'Your password was updated. Redirecting you to sign in.'}
         footer={footer}
       >
+        {error && <p role="alert" className="text-center text-sm text-red-700">{error}</p>}
         <div className="flex justify-center py-8 text-emerald-600">
           <CheckCircle className="h-14 w-14" aria-hidden="true" />
         </div>

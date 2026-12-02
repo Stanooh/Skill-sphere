@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
+import { apiError } from '@/lib/apiError';
 import {
   createGeminiClient,
   generateContentWithFallback,
@@ -49,8 +50,8 @@ const requestSchema = z.object({
 
 export async function GET() {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (!auth.user) return apiError('Authentication required.', 401, authError);
 
   const [{ data, error }, { data: progressRows, error: progressError }] = await Promise.all([
     supabase
@@ -66,7 +67,7 @@ export async function GET() {
       .eq('completed', true),
   ]);
 
-  if (error || progressError) return NextResponse.json({ error: 'Could not load roadmaps and progress.' }, { status: 500 });
+  if (error || progressError) return apiError('Could not load roadmaps and progress.', 500, error, progressError);
   return NextResponse.json({ roadmaps: data ?? [], progress: progressRows ?? [] });
 }
 
@@ -77,21 +78,22 @@ export async function POST(request: Request) {
   }
 
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
   const user = auth.user;
-  if (!user) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
+  if (!user) return apiError('Authentication required.', 401, authError);
 
-  const { data: profile } = await supabase
+  const { data: profile, error: roleError } = await supabase
     .from('profiles')
     .select('role')
     .eq('id', user.id)
     .maybeSingle();
+  if (roleError) return apiError('Could not verify learner access.', 500, roleError);
   if (profile?.role !== 'learner') {
     return NextResponse.json({ error: 'Learner access required.' }, { status: 403 });
   }
 
   const { data: reserved, error: quotaError } = await supabase.rpc('reserve_ai_request', { p_endpoint: 'roadmap' });
-  if (quotaError) return NextResponse.json({ error: 'Could not check the generation limit.' }, { status: 503 });
+  if (quotaError) return apiError('Could not check the generation limit.', 503, quotaError);
   if (!reserved) {
     return NextResponse.json({ error: 'Hourly roadmap generation limit reached. Please try again later.' }, { status: 429 });
   }
@@ -132,12 +134,12 @@ export async function POST(request: Request) {
       .single();
     if (error || !saved) {
       console.error('[roadmaps] supabase insert failed:', error?.message);
-      return NextResponse.json({ error: 'The roadmap was generated but could not be saved.' }, { status: 500 });
+      return apiError('The roadmap was generated but could not be saved.', 500, error);
     }
 
     return NextResponse.json({ roadmap: saved });
   } catch (error) {
     console.error('[roadmaps] generation failed:', error instanceof Error ? error.message : String(error));
-    return NextResponse.json({ error: geminiErrorMessage(error) }, { status: 502 });
+    return apiError(geminiErrorMessage(error), 502, error);
   }
 }

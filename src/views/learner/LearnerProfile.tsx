@@ -35,6 +35,7 @@ import {
 import { deleteOwnAccount } from '@/services/accountService';
 import { DeleteAccountDialog } from '@/components/account/DeleteAccountDialog';
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage } from '@/lib/network';
 
 const steps = ['Basic Info', 'Skills & Interests', 'Skill Levels', 'Learning Goal', 'Preferences'];
 
@@ -45,6 +46,8 @@ export function LearnerProfilePage() {
 
   const [step, setStep] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const profileSavePending = useRef(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
@@ -117,29 +120,36 @@ export function LearnerProfilePage() {
   </p></DashboardLayout>;
 
   const handleSave = async () => {
-    const supabase = createClient();
-    const { error } = await supabase
-      .from('learner_profiles')
-      .upsert({
-        user_id: user.id,
-        bio,
-        location,
-        education,
-        learning_goal: learningGoal,
-        target_timeframe: targetTimeframe,
-        available_hours_per_week: availableHours,
-        skill_ids: selectedSkillIds,
-        skill_levels: skillLevels,
-        profile_complete: true,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' });
-    if (error) {
-      show('Could not save your learner profile.', 'error');
-      return;
+    if (profileSavePending.current) return;
+    profileSavePending.current = true;
+    setSavingProfile(true);
+    const fallback = 'Could not save your learner profile.';
+    try {
+      const { error } = await createClient()
+        .from('learner_profiles')
+        .upsert({
+          user_id: user.id,
+          bio,
+          location,
+          education,
+          learning_goal: learningGoal,
+          target_timeframe: targetTimeframe,
+          available_hours_per_week: availableHours,
+          skill_ids: selectedSkillIds,
+          skill_levels: skillLevels,
+          profile_complete: true,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id' }).select('user_id').single();
+      if (error) throw new Error(getErrorMessage(error, fallback));
+      setSaved(true);
+      show('Profile saved successfully.', 'success');
+      setTimeout(() => setSaved(false), 2000);
+    } catch (error) {
+      show(getErrorMessage(error, fallback), 'error');
+    } finally {
+      profileSavePending.current = false;
+      setSavingProfile(false);
     }
-    setSaved(true);
-    show('Profile saved successfully.', 'success');
-    setTimeout(() => setSaved(false), 2000);
   };
 
   const handleToggleVisibility = async () => {
@@ -149,7 +159,7 @@ export function LearnerProfilePage() {
     const { error } = await createClient().from('learner_profiles')
       .upsert({ user_id: user.id, employer_visibility: nextVal }, { onConflict: 'user_id' }).select('user_id').single();
     setSavingVisibility(false);
-    if (error) { show('Could not update profile visibility. Save your profile first.', 'error'); return; }
+    if (error) { show(getErrorMessage(error, 'Could not update profile visibility. Save your profile first.'), 'error'); return; }
     setEmployerVisibility(nextVal);
     show(
       nextVal
@@ -415,7 +425,7 @@ export function LearnerProfilePage() {
                 Next
               </Button>
             ) : (
-              <Button onClick={handleSave} disabled={!canProceed()}>
+              <Button onClick={handleSave} disabled={!canProceed() || savingProfile}>
                 {saved ? (
                   <>
                     <Check className="w-4 h-4" /> Saved!

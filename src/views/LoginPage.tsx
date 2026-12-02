@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle } from 'lucide-react';
@@ -11,6 +11,7 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
 import { validateEmailFormat } from '@/utils/passwordValidation';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { getErrorMessage } from '@/lib/network';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -20,8 +21,9 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(() => searchParams.get('error') || '');
+  const [error, setError] = useState(() => getErrorMessage(searchParams.get('error'), ''));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitting = useRef(false);
 
   // Check URL params for verification message
   useEffect(() => {
@@ -35,6 +37,7 @@ export function LoginPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
     setError('');
 
     const emailVal = validateEmailFormat(email);
@@ -48,6 +51,7 @@ export function LoginPage() {
       return;
     }
 
+    submitting.current = true;
     setIsSubmitting(true);
     try {
       const res = await login(emailVal.normalized, password);
@@ -80,9 +84,10 @@ export function LoginPage() {
         const safeNextPath = isAllowedNextPath ? nextPath : base;
         router.push(safeNextPath);
       }
-    } catch {
-      setError('Sign in failed. Please check your credentials and network connection.');
+    } catch (error) {
+      setError(getErrorMessage(error, 'Could not sign in. Please try again.'));
     } finally {
+      submitting.current = false;
       setIsSubmitting(false);
     }
   };

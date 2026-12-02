@@ -7,9 +7,11 @@ import { useToast } from '@/context/ToastContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { CertificationReview } from '@/components/verification/CertificationReview';
 import type { MentorApplicationWithDetails, MentorProfile } from '@/types';
 import {
   adminListApplications,
+  adminReviewMentorCertification,
   adminApproveMentor,
   adminSetCompetency,
   adminSetIdentity,
@@ -258,6 +260,25 @@ export function AdminVerificationPage() {
                     </div>
                   </div>
                 </div>
+
+                {selected.certifications.length > 0 && (
+                  <div className="mt-5 space-y-3">
+                    <h3 className="font-semibold text-ink">Application certifications</h3>
+                    {selected.certifications.map((certification) => (
+                      <CertificationReview key={certification.id} certification={certification}
+                        canReview={Boolean(selected.submittedAt)}
+                        onReview={async (decision, note) => {
+                          const updated = await adminReviewMentorCertification(selected.id, certification.id, decision, note);
+                          const reviewed = updated.find((item) => item.id === certification.id);
+                          if (!reviewed) throw new Error('The certification decision could not be confirmed.');
+                          setApplications((current) => current.map((application) => application.id === selected.id
+                            ? { ...application, certifications: application.certifications.map((item) => item.id === reviewed.id ? reviewed : item) }
+                            : application));
+                          show('Certification review saved.', 'success');
+                        }} />
+                    ))}
+                  </div>
+                )}
 
                 {/* Mentor profile details */}
                 {(() => {
