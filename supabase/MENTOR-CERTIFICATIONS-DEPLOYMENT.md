@@ -12,16 +12,16 @@ Migration `20261202000004_mentor_application_certifications.sql` adds certificat
 
 2. Review every version in the preview. A database push applies the pending migrations in its working directory together. If the preview includes unrelated versions that are being held back, stage a separate CLI working directory with `supabase/config.toml`, copies of the exact migration files already recorded on the target, and the certification migration. Add `--workdir` with that directory to the preview and push commands. Review later application of the earlier pending versions under their separate release plan, since applying them after this version requires an out-of-order migration. [Earlier release plan](../PRODUCTION-DEPLOYMENT-READINESS.md)
 
-   For production, confirm the source commit serving the Vercel production alias and check that its application form already enforces the same evidence rule. If the live source is unverified or still accepts applications without evidence, promote and verify the updated frontend before applying the migration. Apply only the reviewed plan and confirm that the certification version appears in the remote ledger.
+   Deploy the updated frontend and confirm its source commit on the Vercel production alias before applying this migration. The form and database must count GitHub and LinkedIn URLs only on their respective domains. A valid portfolio URL or an attached certificate is also sufficient. Apply only the reviewed plan and confirm that the certification version appears in the remote ledger.
 
    ~~~powershell
    npx --no-install supabase db push --remote=$skillSphereTargetRef --skip-vault
    npx --no-install supabase migration list --remote=$skillSphereTargetRef
    ~~~
 
-3. Deploy the matching application changes if the updated frontend is still pending. The existing Supabase URL and publishable key are sufficient. During the rollout, the earlier application form can still submit with a valid saved link.
+3. Confirm that the migration created the private `mentor-certifications` bucket and the `require_mentor_application_evidence` trigger on `public.mentor_applications`. The existing Supabase URL and publishable key are sufficient. Certificate uploads become available after the migration.
 
-4. Open `/mentor/apply` as a mentor with no saved draft. The picker should appear beside the existing link fields. Confirm that uploading creates the draft and saves the certificate without a separate save step. Confirm that Submit saves an entered valid link and that either a link or an attached certificate meets the evidence rule. The existing skill selection requirement continues to apply.
+4. Open `/mentor/apply` as a mentor with no saved draft. Confirm that the file picker appears in the existing Professional information card with the three link fields. Confirm that uploading creates the draft and saves the certificate, and that Submit saves any entered links. A single qualifying link or attached certificate meets the evidence rule. The existing skill selection requirement continues to apply.
 
 5. Verify that the bucket is private. Check document access as the owner, an administrator, a different authenticated user and an unauthenticated user. Confirm that invalid links and incomplete uploads leave the form ineligible when there is no other evidence.
 

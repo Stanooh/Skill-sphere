@@ -1,7 +1,7 @@
 import type { MentorCertification, MentorCertificationMimeType } from '@/types';
 
 export const MENTOR_EVIDENCE_REQUIRED =
-  'Add a valid GitHub, LinkedIn or portfolio URL, or upload a certificate with its name and issuing institution.';
+  'Add at least one valid GitHub, LinkedIn or portfolio URL, or upload a certificate with its name and issuing institution.';
 
 export const CERTIFICATE_ACCEPT = '.pdf,.jpg,.jpeg,.png';
 export const CERTIFICATE_MAX_BYTES = 10 * 1024 * 1024;
@@ -18,7 +18,7 @@ const ipv4 = /^(0|[1-9][0-9]{0,2})([.](0|[1-9][0-9]{0,2})){3}$/;
 const numericHostEnding = /(^|[.])(?:[0-9]+|0x[0-9a-f]*)[.]?$/i;
 
 // Match the HTTP(S) URL validation in the application submission migration.
-export function isValidMentorEvidenceUrl(input?: string | null): boolean {
+export function isValidMentorEvidenceUrl(input?: string | null, requiredHostname?: string): boolean {
   const value = input?.trim() ?? '';
   if (/[\s\\\x00-\x1f\x7f-\x9f]/.test(value)) return false;
   const match = authority.exec(value);
@@ -31,7 +31,10 @@ export function isValidMentorEvidenceUrl(input?: string | null): boolean {
     }
   }
   try {
-    return Boolean(new URL(value).hostname);
+    const hostname = new URL(value).hostname.replace(/\.$/, '');
+    return requiredHostname
+      ? hostname === requiredHostname || hostname.endsWith(`.${requiredHostname}`)
+      : Boolean(hostname);
   } catch {
     return false;
   }

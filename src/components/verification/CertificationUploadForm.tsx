@@ -55,6 +55,22 @@ export function CertificationUploadForm({ disabled, onUpload }: {
   return (
     <form onSubmit={upload} className="space-y-3">
       <fieldset disabled={disabled || stage !== null} className="grid gap-3 sm:grid-cols-2">
+        <label className="label sm:col-span-2">Certificate file
+          <input ref={fileInput} type="file" accept={CERTIFICATE_ACCEPT} required className="input mt-1.5"
+            onChange={(event) => {
+              const chosen = event.target.files?.[0] ?? null;
+              attemptId.current = null;
+              if (chosen && chosen.size > CERTIFICATE_MAX_BYTES) {
+                setError('Choose a certificate of up to 10 MB.');
+                setFile(null);
+                event.target.value = '';
+              } else {
+                setError(null);
+                setFile(chosen);
+              }
+            }} />
+          <span className="mt-1 block text-xs text-ink-400">PDF, JPG, JPEG or PNG. Up to 10 MB per file.</span>
+        </label>
         <label className="label">Certification name
           <input className="input mt-1.5" value={fields.name} required
             onChange={(event) => setFields({ ...fields, name: event.target.value })} />
@@ -71,22 +87,6 @@ export function CertificationUploadForm({ disabled, onUpload }: {
         <label className="label">Credential ID (optional)
           <input className="input mt-1.5" value={fields.credentialId}
             onChange={(event) => setFields({ ...fields, credentialId: event.target.value })} />
-        </label>
-        <label className="label sm:col-span-2">Certificate file
-          <input ref={fileInput} type="file" accept={CERTIFICATE_ACCEPT} required className="input mt-1.5"
-            onChange={(event) => {
-              const chosen = event.target.files?.[0] ?? null;
-              attemptId.current = null;
-              if (chosen && chosen.size > CERTIFICATE_MAX_BYTES) {
-                setError('Choose a certificate of up to 10 MB.');
-                setFile(null);
-                event.target.value = '';
-              } else {
-                setError(null);
-                setFile(chosen);
-              }
-            }} />
-          <span className="mt-1 block text-xs text-ink-400">PDF, JPG, JPEG or PNG. Up to 10 MB per file.</span>
         </label>
       </fieldset>
       {verificationUrlInvalid && (

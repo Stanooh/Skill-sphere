@@ -73,12 +73,13 @@ RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path = '' AS $$
 $$;
 REVOKE ALL ON FUNCTION public.trim_mentor_evidence_text(text) FROM PUBLIC, anon, authenticated;
 
-CREATE FUNCTION public.is_valid_mentor_evidence_url(p_url text)
+CREATE FUNCTION public.is_valid_mentor_evidence_url(p_url text, p_required_hostname text DEFAULT '')
 RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = '' AS $$
 DECLARE
   url text := public.trim_mentor_evidence_text(p_url);
   parts text[];
   host text;
+  normalized_host text;
 BEGIN
   IF url ~ '[[:space:][:cntrl:]]'
     OR url ~ U&'[\00A0\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
@@ -91,6 +92,11 @@ BEGIN
   END IF;
 
   host := parts[1];
+  normalized_host := rtrim(lower(host), '.');
+  IF p_required_hostname <> '' AND normalized_host <> p_required_hostname
+    AND NOT ends_with(normalized_host, '.' || p_required_hostname) THEN
+    RETURN false;
+  END IF;
   IF left(host, 1) = '[' THEN
     RETURN family(trim(both '[]' FROM host)::inet) = 6;
   END IF;
@@ -103,7 +109,7 @@ EXCEPTION WHEN invalid_text_representation THEN
   RETURN false;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.is_valid_mentor_evidence_url(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.is_valid_mentor_evidence_url(text, text) FROM PUBLIC, anon, authenticated;
 
 CREATE FUNCTION public.mentor_certificate_document_exists(p_path text, p_mime_type text)
 RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
@@ -295,8 +301,8 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF OLD.status = NEW.status THEN RETURN NEW; END IF;
   END IF;
-  IF coalesce(public.is_valid_mentor_evidence_url(NEW.github_url), false)
-    OR coalesce(public.is_valid_mentor_evidence_url(NEW.linkedin_url), false)
+  IF coalesce(public.is_valid_mentor_evidence_url(NEW.github_url, 'github.com'), false)
+    OR coalesce(public.is_valid_mentor_evidence_url(NEW.linkedin_url, 'linkedin.com'), false)
     OR coalesce(public.is_valid_mentor_evidence_url(NEW.portfolio_url), false)
     OR EXISTS (
       SELECT 1 FROM jsonb_array_elements(NEW.certifications) item
@@ -308,7 +314,7 @@ BEGIN
     ) THEN
     RETURN NEW;
   END IF;
-  RAISE EXCEPTION 'Add a valid GitHub, LinkedIn or portfolio URL, or upload a certificate with its name and issuing institution.'
+  RAISE EXCEPTION 'Add at least one valid GitHub, LinkedIn or portfolio URL, or upload a certificate with its name and issuing institution.'
     USING ERRCODE = '22023';
 END;
 $$;

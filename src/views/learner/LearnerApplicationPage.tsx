@@ -106,7 +106,9 @@ export function LearnerApplicationPage() {
 
   const isEditable = !application || application.status === 'not_applied' || application.status === 'verification_failed';
   const certificates = application?.certifications ?? [];
-  const hasEvidence = [linkedIn, github, portfolio].some(isValidMentorEvidenceUrl)
+  const hasEvidence = isValidMentorEvidenceUrl(github, 'github.com')
+    || isValidMentorEvidenceUrl(linkedIn, 'linkedin.com')
+    || isValidMentorEvidenceUrl(portfolio)
     || certificates.some(isMentorCertificationEvidence);
 
   const saveProfessionalDetails = async () => {
@@ -258,26 +260,25 @@ export function LearnerApplicationPage() {
             <label className="label sm:col-span-2"><span className="flex items-center gap-1.5"><Globe2 className="h-3.5 w-3.5" /> Portfolio or website</span>
               <input className="input mt-1.5" value={portfolio} onChange={(e) => setPortfolio(e.target.value)} disabled={!isEditable} placeholder="https://..." />
             </label>
-            {(isEditable || certificates.length > 0) && (
-              <div className="space-y-4 sm:col-span-2">
-                <h3 className="font-semibold text-ink">Certification</h3>
-                {certificates.map((certification) => (
-                  <CertificationEvidence key={certification.id} certification={certification}>
-                    {isEditable && (
-                      <Button type="button" variant="ghost" size="sm" disabled={working}
-                        onClick={() => void removeCertificate(certification)}>
-                        Remove certification
-                      </Button>
-                    )}
-                  </CertificationEvidence>
-                ))}
-                {isEditable && (
-                  <CertificationUploadForm disabled={working} onUpload={(id, fields, file, onStage) =>
-                    changeCertifications((draft) => addMentorCertification(draft, id, fields, file, onStage))
-                  } />
-                )}
-              </div>
-            )}
+            <div className="space-y-4 sm:col-span-2" role="group" aria-labelledby="mentor-certification-heading"
+              hidden={!isEditable && certificates.length === 0}>
+              <h3 id="mentor-certification-heading" className="font-semibold text-ink">Certification</h3>
+              {isEditable && (
+                <CertificationUploadForm disabled={working} onUpload={(id, fields, file, onStage) =>
+                  changeCertifications((draft) => addMentorCertification(draft, id, fields, file, onStage))
+                } />
+              )}
+              {certificates.map((certification) => (
+                <CertificationEvidence key={certification.id} certification={certification}>
+                  {isEditable && (
+                    <Button type="button" variant="ghost" size="sm" disabled={working}
+                      onClick={() => void removeCertificate(certification)}>
+                      Remove certification
+                    </Button>
+                  )}
+                </CertificationEvidence>
+              ))}
+            </div>
           </div>
           {isEditable && (
             <Button className="mt-5" onClick={saveProfile} disabled={working}>Save professional details</Button>
