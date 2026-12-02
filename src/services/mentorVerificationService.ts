@@ -124,16 +124,14 @@ async function getAdminActorId(): Promise<string | null> {
   return getAuthenticatedUserId();
 }
 
-export async function getMyApplication(): Promise<MentorApplication | null> {
-  const supabase = createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (isNetworkError(authError)) throw new NetworkError(authError);
-  if (!user) return null;
-
+async function getApplicationForOwner(
+  supabase: ReturnType<typeof createClient>,
+  userId: string
+): Promise<MentorApplication | null> {
   const { data, error } = await supabase
     .from('mentor_applications')
     .select('*')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .maybeSingle();
 
   if (error) {
@@ -141,6 +139,40 @@ export async function getMyApplication(): Promise<MentorApplication | null> {
     throw new Error(getErrorMessage(error, 'Could not load your application. Please try again.'));
   }
   return data ? mapApplication(data as DbApplication) : null;
+}
+
+export async function getMyApplication(): Promise<MentorApplication | null> {
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (isNetworkError(authError)) throw new NetworkError(authError);
+  return user ? getApplicationForOwner(supabase, user.id) : null;
+}
+
+async function ensureApplicationDraft(
+  supabase: ReturnType<typeof createClient>,
+  userId: string
+): Promise<MentorApplication> {
+  // Reuse the unique row on retries and concurrent uploads without changing its details.
+  const { data, error } = await supabase.from('mentor_applications')
+    .upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true })
+    .select('*')
+    .maybeSingle();
+  const fallback = 'Could not open your application draft. Please try again.';
+  if (error) throw new Error(getErrorMessage(error, fallback));
+
+  const draft = data ? mapApplication(data as DbApplication) : await getApplicationForOwner(supabase, userId);
+  if (!draft) throw new Error(fallback);
+  if (draft.status !== 'not_applied' && draft.status !== 'verification_failed') {
+    throw new Error('This application is no longer available for editing. Refresh to see its status.');
+  }
+  return draft;
+}
+
+export async function getOrCreateMentorApplicationDraft(): Promise<MentorApplication> {
+  const supabase = createClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) throw new Error(getErrorMessage(error, 'Please sign in to edit your application.'));
+  return ensureApplicationDraft(supabase, user.id);
 }
 
 export async function getMyApplicationSkills(applicationId: string): Promise<MentorApplicationSkill[]> {
@@ -161,12 +193,14 @@ export async function getMyApplicationSkills(applicationId: string): Promise<Men
 const CERTIFICATE_BUCKET = 'mentor-certifications';
 
 export type MentorCertificationInput = Pick<MentorCertification, 'name' | 'institution' | 'verificationUrl' | 'credentialId'>;
+export type MentorCertificationUploadStage = 'uploading' | 'saving';
 
 export async function addMentorCertification(
   application: Pick<MentorApplication, 'id' | 'userId'>,
   certificationId: string,
   fields: MentorCertificationInput,
-  file: File
+  file: File,
+  onStage: (stage: MentorCertificationUploadStage) => void
 ): Promise<MentorCertification[]> {
   const name = fields.name.trim();
   const institution = fields.institution.trim();
@@ -188,6 +222,7 @@ export async function addMentorCertification(
   const supabase = createClient();
   const bucket = supabase.storage.from(CERTIFICATE_BUCKET);
   const path = [application.userId, application.id, certificationId + '.' + extension].join('/');
+  onStage('uploading');
   const { error: uploadError } = await bucket.upload(path, file, {
     cacheControl: '0',
     contentType: mimeType,
@@ -201,6 +236,7 @@ export async function addMentorCertification(
     throw new Error(getErrorMessage(uploadError, 'Could not upload the certificate. Please try again.'));
   }
 
+  onStage('saving');
   const { data, error } = await supabase.rpc('add_mentor_application_certification', {
     p_application_id: application.id,
     p_certification_id: certificationId,
@@ -210,7 +246,7 @@ export async function addMentorCertification(
     p_verification_url: verificationUrl || null,
     p_credential_id: fields.credentialId?.trim() || null,
   });
-  if (error || !Array.isArray(data)) {
+  if (error || !Array.isArray(data) || !data.some((certificate) => certificate?.id === certificationId)) {
     if (error?.code && !isNetworkError(error)) {
       // The policy also checks that a concurrent retry did not attach the file.
       const { error: cleanupError } = await bucket.remove([path]);
@@ -305,21 +341,14 @@ export async function createOrUpdateApplication(
     updated_at: new Date().toISOString(),
   };
 
-  const query = applicationId
-    ? supabase
-        .from('mentor_applications')
-        .update(values)
-        .eq('id', applicationId)
-        .eq('user_id', userId)
-        .select('*')
-        .maybeSingle()
-    : supabase
-        .from('mentor_applications')
-        .insert({ ...values, user_id: userId })
-        .select('*')
-        .single();
-
-  const { data, error } = await query;
+  const draftId = applicationId ?? (await ensureApplicationDraft(supabase, userId)).id;
+  const { data, error } = await supabase
+    .from('mentor_applications')
+    .update(values)
+    .eq('id', draftId)
+    .eq('user_id', userId)
+    .select('*')
+    .single();
   if (error || !data) {
     if (error) reportError('save application', error);
     throw new Error(getErrorMessage(error, 'Could not save the application. Please try again.'));

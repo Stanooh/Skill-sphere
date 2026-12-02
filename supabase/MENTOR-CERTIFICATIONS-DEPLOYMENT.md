@@ -12,16 +12,18 @@ Migration `20261202000004_mentor_application_certifications.sql` adds certificat
 
 2. Review every version in the preview. A database push applies the pending migrations in its working directory together. If the preview includes unrelated versions that are being held back, stage a separate CLI working directory with `supabase/config.toml`, copies of the exact migration files already recorded on the target, and the certification migration. Add `--workdir` with that directory to the preview and push commands. Review later application of the earlier pending versions under their separate release plan, since applying them after this version requires an out-of-order migration. [Earlier release plan](../PRODUCTION-DEPLOYMENT-READINESS.md)
 
-   Apply the reviewed plan and confirm that the certification version appears in the remote ledger.
+   For production, confirm the source commit serving the Vercel production alias and check that its application form already enforces the same evidence rule. If the live source is unverified or still accepts applications without evidence, promote and verify the updated frontend before applying the migration. Apply only the reviewed plan and confirm that the certification version appears in the remote ledger.
 
    ~~~powershell
    npx --no-install supabase db push --remote=$skillSphereTargetRef --skip-vault
    npx --no-install supabase migration list --remote=$skillSphereTargetRef
    ~~~
 
-3. Deploy the matching application changes after the database migration. The existing Supabase URL and publishable key are sufficient. During the rollout, the earlier application form can still submit with a valid saved link.
+3. Deploy the matching application changes if the updated frontend is still pending. The existing Supabase URL and publishable key are sufficient. During the rollout, the earlier application form can still submit with a valid saved link.
 
-4. Verify that the bucket is private. Check document access as the owner, an administrator, a different authenticated user and an unauthenticated user. Confirm that a valid saved link alone or an uploaded certificate alone meets the evidence rule and that submission fails without qualifying evidence. Skill selection continues to follow the existing application rules.
+4. Open `/mentor/apply` as a mentor with no saved draft. The picker should appear beside the existing link fields. Confirm that uploading creates the draft and saves the certificate without a separate save step. Confirm that Submit saves an entered valid link and that either a link or an attached certificate meets the evidence rule. The existing skill selection requirement continues to apply.
+
+5. Verify that the bucket is private. Check document access as the owner, an administrator, a different authenticated user and an unauthenticated user. Confirm that invalid links and incomplete uploads leave the form ineligible when there is no other evidence.
 
 The application accepts PDF, JPG, JPEG and PNG files up to 10 MB each. Certificate decisions are separate from the overall competency decision. Mentors can read feedback on their application status screen. Use the existing competency workflow to reopen an application when the mentor needs to replace evidence. Rejected certificates and certificates awaiting clarification stay visible and require another qualifying item for resubmission.
 
