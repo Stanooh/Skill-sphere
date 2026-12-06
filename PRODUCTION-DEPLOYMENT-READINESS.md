@@ -6,9 +6,15 @@ The linked production project is `cvajffkwidhgmguzzzee`. At this snapshot, its m
 
 The read-only inspection confirmed the applied authorization policies, the public talent RPC, the workshop registration RPC and RLS on every ordinary public table. It found zero workshop count discrepancies and zero accepted recommendations. Later repository migrations were added after this snapshot; refresh the remote ledger before preparing or applying a release.
 
-## Current staging validation status on 2026-12-06
+## Recommendation publication migration status on 2026-12-06
 
-The repository migration `20261206000001_recommendation_publication_hardening.sql` has not been applied or validated against a staging database. The linked Supabase CLI project and authorized project listing exposed only `Skillsphere` (`cvajffkwidhgmguzzzee`), which is the production project above. Do not use it for staging validation or apply the migration until an authorized staging project reference is available and confirmed.
+The production project was inspected read-only on 2026-12-06. Its current migration ledger has 40 versions applied through `20261206000000`; `20261206000001_recommendation_publication_hardening.sql` is the only local migration shown as pending. `supabase db push --dry-run --remote=cvajffkwidhgmguzzzee --skip-vault` also listed only this migration. This is a point-in-time result; repeat the project-reference, ledger, and dry-run checks immediately before any approved release.
+
+The live schema contains the expected recommendation columns, profile foreign keys with `ON DELETE CASCADE`, and status/moderation checks. RLS is enabled on recommendations, learner profiles, profiles, sessions, notifications, and mentor profiles. The existing recommendation policies allow participant/admin reads, approved mentor edits, mentor withdrawal, and approved mentor insertion; effective authenticated column-level insertion is currently present and is removed by the pending migration. Anonymous direct recommendation reads, anonymous learner-profile reads, and anonymous profile-email reads are denied. The 4-argument versioned learner-consent RPC and privacy-filtered `list_public_talent` RPC are installed with the expected authenticated/public execution boundaries. The current notification trigger fires only on insert, and recommendations are not currently in `supabase_realtime`.
+
+The production recommendation table currently contains one pending recommendation, no accepted or declined recommendations, and no duplicate mentor/learner pairs. These aggregate counts do not identify learners. The migration does not rewrite or delete existing rows. It creates a non-unique lookup index, replaces the submission path with an authenticated approved-mentor-checked idempotent RPC, revokes direct inserts, replaces the recommendation notification trigger so material edits notify learners, and adds the table to `supabase_realtime` when that publication exists. The RPC reuses the latest row for a mentor/learner pair; it does not clean up any legacy duplicates. Content edits continue to reset learner consent through the existing versioning trigger. Public visibility remains governed by learner consent and profile eligibility.
+
+Deploy the matching application and database migrations as one coordinated release. The current application calls the new submission RPC, so deploying it before this migration makes new submissions fail. Applying this migration before deploying the matching application breaks older clients that directly insert recommendation rows. The existing one pending recommendation is left unchanged and remains unpublished. No migration has been applied; wait for explicit production approval.
 
 ## Migration dependencies
 
@@ -41,39 +47,34 @@ These later migrations change Data API permissions and function availability. In
 
 ## Release sequence
 
-1. Build a release containing the complete checked-in migration history and matching application changes. Do not rely on the historical “33 applied / four pending” count below; verify the current remote ledger first. Keep local test credentials, environment files and local build output out of the release. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SITE_URL` for the target at build time. Configure the canonical Auth callback URL in Supabase. For the AI features, keep `GEMINI_API_KEY` server-side and set `GEMINI_MODEL` there if the target needs a specific model. This release adds no environment variables.
-2. Take a restorable database backup and preserve Storage objects. Rehearse on an isolated restore containing representative accounts, sessions, accepted recommendations, workshop registrations and roadmaps. Check foreign keys, unique constraints, grants, policies and function definitions. Capture row counts and IDs needed to verify preservation.
-3. Recheck the exact target and pending versions. The following commands use the project's Supabase CLI 3.x from the repository root.
+1. Prepare and validate the application release. Keep local test credentials, environment files and build output out of the release. No new environment variables are introduced; continue using `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL`, and the existing server-only Gemini configuration where applicable.
+2. Before approval, take a restorable production database backup using the configured Supabase backup/PITR facilities. Preserve Storage objects and capture relevant recommendation row counts/IDs, grants, policies and function definitions. The migration itself does not delete or rewrite existing rows, but it changes insert permissions and replaces functions/triggers; rollback should be a reviewed forward migration, not a blind replay or broad grant restoration.
+3. Positively verify the target is production `cvajffkwidhgmguzzzee`, then inspect the current full migration ledger. Compare it with every checked-in migration and investigate missing versions, unknown versions, schema drift and workshop counter discrepancies before proceeding:
 
    ```powershell
+   npx --no-install supabase projects list --output-format json
    npx --no-install supabase migration list --remote=cvajffkwidhgmguzzzee
    npx --no-install supabase db query --remote=cvajffkwidhgmguzzzee --read-only "SELECT w.id, w.capacity, w.registered_count, count(r.id) AS registrations FROM public.workshops w LEFT JOIN public.workshop_registrations r ON r.workshop_id=w.id GROUP BY w.id HAVING w.registered_count <> count(r.id) OR w.registered_count > w.capacity"
    ```
 
-   The following four files were the pending set at the recorded snapshot only. Reconcile the current command output against every checked-in migration, including `20261202000004` through `20261202000005` and `20261206000000` through `20261206000001`. Investigate any missing historical file, extra version, policy drift or workshop count discrepancy before applying. Apply only migrations confirmed pending, in timestamp order, after staging rehearsal.
+   Do not rely on the December 2 ledger snapshot. `db push` applies every local migration missing from the target ledger, not only the recommendation migration. Resolve the entire pending set in timestamp order and ensure the application build is compatible with every pending version.
+4. Preview the actual migration plan and review the CLI's printed target and complete migration list:
 
-   1. `20261202000000_recommendation_consent_revision.sql`
-   2. `20261202000001_workshop_join_link_visibility.sql`
-   3. `20261202000002_employer_contact_reply.sql`
-   4. `20261202000003_review_booking_privacy.sql`
-4. After explicit production approval, apply the reviewed migrations once during the coordinated rollout window and verify the ledger.
+   ```powershell
+   npx --no-install supabase db push --dry-run --remote=cvajffkwidhgmguzzzee --skip-vault
+   ```
+
+   Stop if the target is not exactly `cvajffkwidhgmguzzzee`, if the plan includes unexpected migrations, or if any earlier dependency is missing. Do not use `--include-all` to bypass migration history mismatches.
+5. After explicit production approval, schedule the coordinated rollout. Apply the reviewed migrations once, during the change window:
 
    ```powershell
    npx --no-install supabase db push --remote=cvajffkwidhgmguzzzee --skip-vault
    npx --no-install supabase migration list --remote=cvajffkwidhgmguzzzee
    ```
 
-5. Compare preserved row counts and identifiers. The following read-only reconciliation should return zero rows. Confirm PostgREST has loaded `submit_student_recommendation`, the four-argument `respond_to_student_recommendation`, `list_public_talent`, `reply_to_employer_contact_request` and the replacement `workshop_join_links`.
-
-   ```sql
-   SELECT w.id, w.registered_count, count(r.id) AS actual
-   FROM public.workshops w LEFT JOIN public.workshop_registrations r ON r.workshop_id = w.id
-   GROUP BY w.id
-   HAVING w.registered_count <> count(r.id) OR w.registered_count > w.capacity;
-   ```
-
-6. Promote the prepared application deployment and confirm the production domain serves that release. Have users reload open sessions. Monitor API errors, PostgREST permissions, Auth callbacks and provider availability before opening traffic.
-7. If any step fails, inspect the ledger to identify the last committed version and keep affected traffic paused. Apply a reviewed forward correction or use the rehearsed recovery procedure. Replaying historical DDL or restoring broad grants can undo ownership and publication protections.
+   This is the production-changing step. Do not execute it until approval and the preview/ledger review above are complete.
+6. Deploy the matching application immediately after the database migrations. Confirm the ledger records all expected versions and verify PostgREST exposes `submit_student_recommendation`, the four-argument `respond_to_student_recommendation`, and `list_public_talent`. With authorized real accounts, verify submission, learner consent for the current recommendation version, profile completeness and visibility gates, withdrawal/moderation exclusion, and the public projection's permitted fields. Compare preserved recommendation identifiers/counts with the pre-change capture.
+7. Monitor API/PostgREST errors and the recommendation notification flow. If migration or application rollout fails, pause the rollout, inspect the ledger to identify the last committed version, and use the rehearsed backup/forward-fix procedure. Never restore broad grants or replay historical DDL as a shortcut.
 
 ## Local verification
 
@@ -87,7 +88,7 @@ Use a disposable Supabase project with its own project ID, ports and workdir. Se
 - Run `node supabase/tests/browser_flows.mjs recommendations workshops roadmaps authFlows dashboards sessions mentorOnboarding`. Set `SKILLSPHERE_TEST_MAIL` to the local Mailpit URL to exercise delivered confirmation and recovery emails. Use the test app's actual origin as its site URL and allow its callback URL in local Supabase Auth. Resent confirmations that return a fragment finish with a normal sign-in. PKCE and token-hash callbacks establish the session on the server.
 - For a separate provider check run the `ai` suite. An offline run can use `node supabase/tests/gemini_fixture.mjs`, a dummy Gemini key, `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3188` on the test app and `SKILLSPHERE_TEST_FIXTURE_AI=1` on the test runner. A real provider run uses the deployed model configuration and checks the persisted response.
 
-## Manual staging checklist
+## Manual application verification checklist
 
 - Use an anonymous window, two separate learner accounts, an approved mentor, and an administrator. Sign up, confirm email, sign in, sign out, and recover a password. Submit a mentor application, have the admin verify and approve it, publish the mentor profile, and check discovery and saved mentors.
 - Request a session as a learner. Confirm that the assigned mentor can accept, decline and mark sessions complete, that the requesting learner can cancel, and that unrelated accounts cannot read or change the record. Check the corresponding notifications and exchange messages between participants.
