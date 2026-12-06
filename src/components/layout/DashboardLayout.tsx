@@ -61,14 +61,21 @@ const learnerNavGroups = [
   { label: 'Mentorship', items: [learnerLinks.mentors, learnerLinks.saved, learnerLinks.sessions, learnerLinks.messages] },
 ];
 
-const mentorNav: DashboardNavItem[] = [
-  { to: '/mentor', label: 'Dashboard', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
-  { to: '/mentor/messages', label: 'Messages', icon: <MessageSquare className="w-[18px] h-[18px]" /> },
-  { to: '/mentor/requests', label: 'Mentorship Requests', icon: <ClipboardList className="w-[18px] h-[18px]" /> },
-  { to: '/mentor/sessions', label: 'Sessions', icon: <CalendarDays className="w-[18px] h-[18px]" /> },
-  { to: '/mentor/workshops', label: 'My Workshops', icon: <BookOpen className="w-[18px] h-[18px]" /> },
-  { to: '/mentor/student-recommendations', label: 'Student Recommendations', icon: <Star className="w-[18px] h-[18px]" /> },
-  { to: '/mentor/profile', label: 'My Profile', icon: <UserCircle className="w-[18px] h-[18px]" /> },
+const mentorLinks = {
+  dashboard: { to: '/mentor', label: 'Dashboard', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
+  messages: { to: '/mentor/messages', label: 'Messages', icon: <MessageSquare className="w-[18px] h-[18px]" /> },
+  requests: { to: '/mentor/requests', label: 'Mentorship Requests', icon: <ClipboardList className="w-[18px] h-[18px]" /> },
+  sessions: { to: '/mentor/sessions', label: 'Sessions', icon: <CalendarDays className="w-[18px] h-[18px]" /> },
+  workshops: { to: '/mentor/workshops', label: 'My Workshops', icon: <BookOpen className="w-[18px] h-[18px]" /> },
+  recommendations: { to: '/mentor/student-recommendations', label: 'Student Recommendations', icon: <Star className="w-[18px] h-[18px]" /> },
+  profile: { to: '/mentor/profile', label: 'My Profile', icon: <UserCircle className="w-[18px] h-[18px]" /> },
+} satisfies Record<string, DashboardNavItem>;
+
+const mentorNav = Object.values(mentorLinks);
+const mentorNavGroups = [
+  { label: 'Overview', items: [mentorLinks.dashboard] },
+  { label: 'Mentorship', items: [mentorLinks.messages, mentorLinks.requests, mentorLinks.sessions, mentorLinks.recommendations] },
+  { label: 'Resources', items: [mentorLinks.workshops] },
 ];
 
 const adminNav: DashboardNavItem[] = [
@@ -99,7 +106,7 @@ interface DashboardLayoutProps {
   children: ReactNode;
   title?: string;
   restricted?: boolean;
-  variant?: 'learner-dashboard';
+  variant?: 'learner-dashboard' | 'mentor-dashboard';
 }
 
 export function DashboardLayout({ children, title, restricted = false, variant }: DashboardLayoutProps) {
@@ -134,6 +141,8 @@ export function DashboardLayout({ children, title, restricted = false, variant }
   const roleBase = user?.role === 'learner' ? '/learner' : user?.role === 'mentor' ? '/mentor' : '/admin/dashboard';
   const profileHref = restricted ? '/mentor/account' : user?.role === 'admin' ? '/admin/settings' : `${roleBase}/profile`;
   const showLearnerDashboard = variant === 'learner-dashboard' && user?.role === 'learner' && !restricted;
+  const showMentorDashboard = variant === 'mentor-dashboard' && user?.role === 'mentor' && !restricted;
+  const showWorkspaceShell = showLearnerDashboard || showMentorDashboard;
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -158,11 +167,11 @@ export function DashboardLayout({ children, title, restricted = false, variant }
     };
   }, [user]);
 
-  // The learner dashboard popover handles its own dismissal.
+  // The workspace dashboard popover handles its own dismissal.
   const closeNotif = useCallback(() => setNotifOpenPath(null), []);
 
   useEffect(() => {
-    if (!notifOpen || showLearnerDashboard) return;
+    if (!notifOpen || showWorkspaceShell) return;
 
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
@@ -181,7 +190,7 @@ export function DashboardLayout({ children, title, restricted = false, variant }
       document.removeEventListener('touchstart', handlePointerDown);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [notifOpen, closeNotif, showLearnerDashboard]);
+  }, [notifOpen, closeNotif, showWorkspaceShell]);
 
   const handleMobileOpenChange = useCallback((open: boolean) => {
     if (open) closeNotif();
@@ -200,7 +209,7 @@ export function DashboardLayout({ children, title, restricted = false, variant }
   };
 
   const handleNotificationOpenChange = (open: boolean) => {
-    if (open || !showLearnerDashboard) setMobileOpenPath(null);
+    if (open || !showWorkspaceShell) setMobileOpenPath(null);
     setNotifOpenPath(open ? pathname : null);
   };
 
@@ -227,12 +236,14 @@ export function DashboardLayout({ children, title, restricted = false, variant }
     if (user) router.push(getNotificationHref(notification, user.role));
   };
 
-  if (showLearnerDashboard) {
+  if (showWorkspaceShell && user) {
     return (
       <LearnerDashboardShell
         title={title}
+        workspaceLabel={showLearnerDashboard ? 'Learner workspace' : 'Mentor workspace'}
+        navigationLabel={showLearnerDashboard ? 'Learner' : 'Mentor'}
         user={user}
-        navGroups={learnerNavGroups}
+        navGroups={showLearnerDashboard ? learnerNavGroups : mentorNavGroups}
         activeNavPath={activeNavPath}
         profileHref={profileHref}
         mobileOpen={mobileOpen}

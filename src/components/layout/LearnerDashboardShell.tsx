@@ -27,6 +27,8 @@ interface NotificationPanelProps {
 
 interface LearnerDashboardShellProps {
   title?: string;
+  workspaceLabel?: string;
+  navigationLabel?: string;
   user: User;
   navGroups: { label: string; items: DashboardNavItem[] }[];
   activeNavPath?: string;
@@ -41,12 +43,12 @@ interface LearnerDashboardShellProps {
 const controlClass = 'rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-800';
 const iconButtonClass = `${controlClass} inline-flex h-11 w-11 shrink-0 items-center justify-center text-ink-400 hover:bg-ink-100 hover:text-ink motion-safe:transition-colors`;
 
-interface LearnerSidebarProps extends Pick<LearnerDashboardShellProps, 'user' | 'navGroups' | 'activeNavPath' | 'profileHref' | 'onLogout'> {
+interface LearnerSidebarProps extends Pick<LearnerDashboardShellProps, 'user' | 'navGroups' | 'activeNavPath' | 'profileHref' | 'onLogout' | 'navigationLabel'> {
   onNavigate?: () => void;
   closeControl?: ReactNode;
 }
 
-function LearnerSidebar({ user, navGroups, activeNavPath, profileHref, onLogout, onNavigate, closeControl }: LearnerSidebarProps) {
+function LearnerSidebar({ user, navGroups, activeNavPath, profileHref, onLogout, onNavigate, closeControl, navigationLabel }: LearnerSidebarProps) {
   return (
     <>
       <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-ink-200/80 px-4">
@@ -59,7 +61,7 @@ function LearnerSidebar({ user, navGroups, activeNavPath, profileHref, onLogout,
         {closeControl}
       </div>
 
-      <nav aria-label="Learner navigation" className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4">
+      <nav aria-label={`${navigationLabel} navigation`} className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4">
         {navGroups.map(({ label, items }) => (
           <div key={label}>
             <p className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-widest text-ink-300">{label}</p>
@@ -187,7 +189,8 @@ function LearnerNotifications({ open, onOpenChange, rows, unreadCount, error, on
 }
 
 export function LearnerDashboardShell({
-  title = 'Dashboard', user, navGroups, activeNavPath, profileHref, mobileOpen,
+  title = 'Dashboard', workspaceLabel = 'Learner workspace', navigationLabel = 'Learner',
+  user, navGroups, activeNavPath, profileHref, mobileOpen,
   onMobileOpenChange, onLogout, notificationPanel, children,
 }: LearnerDashboardShellProps) {
   useEffect(() => {
@@ -201,7 +204,7 @@ export function LearnerDashboardShell({
     return () => desktop.removeEventListener('change', closeOnDesktop);
   }, [mobileOpen, onMobileOpenChange]);
 
-  const sidebar = { user, navGroups, activeNavPath, profileHref, onLogout };
+  const sidebar = { user, navGroups, activeNavPath, profileHref, onLogout, navigationLabel };
 
   return (
     <div className="flex min-h-dvh bg-ink-50">
@@ -214,19 +217,19 @@ export function LearnerDashboardShell({
           <div className="mx-auto flex h-16 w-full max-w-[1380px] items-center justify-between gap-3 px-4 sm:px-6 xl:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <Drawer.Root open={mobileOpen} onOpenChange={onMobileOpenChange} swipeDirection="left">
-                <Drawer.Trigger type="button" aria-label="Open learner navigation" className={`${iconButtonClass} border border-ink-200 lg:hidden`}>
+                <Drawer.Trigger type="button" aria-label={`Open ${navigationLabel.toLowerCase()} navigation`} className={`${iconButtonClass} border border-ink-200 lg:hidden`}>
                   <Menu className="h-5 w-5" aria-hidden="true" />
                 </Drawer.Trigger>
                 <Drawer.Portal>
                   <Drawer.Backdrop className="fixed inset-0 z-40 bg-ink-900/75 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-safe:transition-opacity motion-safe:duration-200" />
                   <Drawer.Viewport className="pointer-events-none fixed inset-0 z-50">
                     <Drawer.Popup className="pointer-events-auto flex h-full max-w-full w-[min(18rem,calc(100vw_-_2rem))] translate-x-[var(--drawer-swipe-movement-x,0px)] flex-col border-r border-ink-200 bg-ink-800 outline-none data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:data-[swiping]:transition-none">
-                      <Drawer.Title className="sr-only">Learner navigation</Drawer.Title>
+                      <Drawer.Title className="sr-only">{navigationLabel} navigation</Drawer.Title>
                       <LearnerSidebar
                         {...sidebar}
                         onNavigate={() => onMobileOpenChange(false)}
                         closeControl={(
-                          <Drawer.Close type="button" aria-label="Close learner navigation" className={iconButtonClass}>
+                          <Drawer.Close type="button" aria-label={`Close ${navigationLabel.toLowerCase()} navigation`} className={iconButtonClass}>
                             <X className="h-5 w-5" aria-hidden="true" />
                           </Drawer.Close>
                         )}
@@ -236,7 +239,7 @@ export function LearnerDashboardShell({
                 </Drawer.Portal>
               </Drawer.Root>
               <div className="min-w-0">
-                <p className="hidden text-[11px] font-medium text-ink-300 sm:block">Learner workspace</p>
+                <p className="hidden text-[11px] font-medium text-ink-300 sm:block">{workspaceLabel}</p>
                 <p className="truncate text-sm font-semibold leading-tight text-ink">{title}</p>
               </div>
             </div>

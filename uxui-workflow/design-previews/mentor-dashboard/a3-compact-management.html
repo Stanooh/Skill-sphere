@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>A3 · Compact Management Dashboard — SkillSphere</title>
+    <link rel="stylesheet" href="./preview.css">
+  </head>
+  <body>
+    <div class="app-shell" id="top">
+      <aside class="sidebar" aria-label="Mentor workspace navigation">
+        <a class="brand-lockup" href="#top">
+          <span class="brand-mark"><svg class="icon"><use href="./icons.svg#graduation-cap"></use></svg></span>
+          <span class="brand-name">SkillSphere</span>
+        </a>
+        <span class="workspace-label">Mentor workspace</span>
+        <nav class="sidebar-nav" aria-label="Mentor navigation">
+          <a class="nav-link" href="#top" aria-current="page"><svg class="icon"><use href="./icons.svg#dashboard"></use></svg>Dashboard</a>
+          <a class="nav-link" href="#messages"><svg class="icon"><use href="./icons.svg#message"></use></svg>Messages</a>
+          <a class="nav-link" href="#requests"><svg class="icon"><use href="./icons.svg#clipboard"></use></svg>Mentorship Requests</a>
+          <a class="nav-link" href="#sessions"><svg class="icon"><use href="./icons.svg#calendar"></use></svg>Sessions</a>
+          <a class="nav-link" href="#workshops"><svg class="icon"><use href="./icons.svg#book"></use></svg>My Workshops</a>
+          <a class="nav-link" href="#recommendations"><svg class="icon"><use href="./icons.svg#star"></use></svg>Student Recommendations</a>
+          <a class="nav-link" href="#profile"><svg class="icon"><use href="./icons.svg#user"></use></svg>My Profile</a>
+        </nav>
+        <div class="sidebar-bottom">
+          <a class="account-link" href="#profile">
+            <span class="avatar" aria-hidden="true">M</span>
+            <span class="account-copy"><strong>Mentor account</strong><span>Profile and availability</span></span>
+          </a>
+          <a class="sign-out" href="#top"><svg class="icon"><use href="./icons.svg#logout"></use></svg>Sign Out</a>
+        </div>
+      </aside>
+
+      <div class="main-column">
+        <header class="topbar">
+          <details class="mobile-menu">
+            <summary aria-label="Open mentor navigation"><svg class="icon"><use href="./icons.svg#menu"></use></svg></summary>
+            <nav class="mobile-menu-panel" aria-label="Mentor navigation">
+              <a class="nav-link" href="#top" aria-current="page"><svg class="icon"><use href="./icons.svg#dashboard"></use></svg>Dashboard</a>
+              <a class="nav-link" href="#messages"><svg class="icon"><use href="./icons.svg#message"></use></svg>Messages</a>
+              <a class="nav-link" href="#requests"><svg class="icon"><use href="./icons.svg#clipboard"></use></svg>Mentorship Requests</a>
+              <a class="nav-link" href="#sessions"><svg class="icon"><use href="./icons.svg#calendar"></use></svg>Sessions</a>
+              <a class="nav-link" href="#workshops"><svg class="icon"><use href="./icons.svg#book"></use></svg>My Workshops</a>
+              <a class="nav-link" href="#recommendations"><svg class="icon"><use href="./icons.svg#star"></use></svg>Student Recommendations</a>
+              <a class="nav-link" href="#profile"><svg class="icon"><use href="./icons.svg#user"></use></svg>My Profile</a>
+            </nav>
+          </details>
+          <div class="topbar-context"><span>SkillSphere · Mentor workspace</span><strong>Dashboard</strong></div>
+          <div class="topbar-actions">
+            <a class="icon-button" href="#notifications" aria-label="Notifications"><svg class="icon"><use href="./icons.svg#bell"></use></svg></a>
+            <a class="profile-chip" href="#profile" aria-label="Open mentor profile"><span class="avatar" aria-hidden="true">M</span><span>Mentor account</span></a>
+          </div>
+        </header>
+
+        <main class="page-content">
+          <div class="preview-notice">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="./icons.svg#sparkles"></use></svg>
+            <span>Static design concept for approved mentors. Metric values and learner records are intentionally blank; nothing shown is live account data.</span>
+          </div>
+
+          <section class="page-heading dense-heading" aria-labelledby="page-title">
+            <div>
+              <p class="eyebrow">A3 · Compact Management Dashboard</p>
+              <h1 id="page-title">Mentor overview</h1>
+              <p class="heading-copy">A compact scan across sessions, requests, workshops, and learner recommendations.</p>
+            </div>
+            <div class="heading-actions">
+              <a class="button button-primary" href="#requests">Review requests <svg class="icon icon-sm"><use href="./icons.svg#chevron"></use></svg></a>
+            </div>
+          </section>
+
+          <section class="metric-strip" aria-label="Mentor dashboard metrics">
+            <div class="metric"><span>Pending requests</span><strong aria-label="Not available in preview">—</strong><small>Live value not included</small></div>
+            <div class="metric"><span>Upcoming sessions</span><strong aria-label="Not available in preview">—</strong><small>Live value not included</small></div>
+            <div class="metric"><span>Published workshops</span><strong aria-label="Not available in preview">—</strong><small>Live value not included</small></div>
+            <div class="metric"><span>Rating</span><strong aria-label="Not available in preview">—</strong><small>Live value not included</small></div>
+          </section>
+
+          <section class="management-grid" aria-label="Mentor work queues">
+            <section class="panel management-panel" id="requests" aria-labelledby="requests-title">
+              <div class="panel-topline">
+                <h2 id="requests-title">Mentorship requests</h2>
+                <a class="text-link" href="#requests">View all <svg class="icon icon-sm"><use href="./icons.svg#chevron"></use></svg></a>
+              </div>
+              <div class="empty-state compact-empty">
+                <span class="empty-icon"><svg class="icon"><use href="./icons.svg#clipboard"></use></svg></span>
+                <strong>Pending queue</strong>
+                <p>Review and respond to incoming session requests.</p>
+                <a class="text-link" href="#requests">Open requests <svg class="icon icon-sm"><use href="./icons.svg#arrow"></use></svg></a>
+              </div>
+            </section>
+
+            <section class="panel management-panel" id="sessions" aria-labelledby="sessions-title">
+              <div class="panel-topline">
+                <h2 id="sessions-title">Sessions</h2>
+                <a class="text-link" href="#sessions">View all <svg class="icon icon-sm"><use href="./icons.svg#chevron"></use></svg></a>
+              </div>
+              <div class="empty-state compact-empty">
+                <span class="empty-icon"><svg class="icon"><use href="./icons.svg#calendar"></use></svg></span>
+                <strong>Upcoming schedule</strong>
+                <p>Accepted sessions appear in date order.</p>
+                <a class="text-link" href="#sessions">Open sessions <svg class="icon icon-sm"><use href="./icons.svg#arrow"></use></svg></a>
+              </div>
+            </section>
+
+            <section class="panel management-panel" id="recommendations" aria-labelledby="recommendations-title">
+              <div class="panel-topline">
+                <h2 id="recommendations-title">Student recommendations</h2>
+                <a class="text-link" href="#recommendations">Manage <svg class="icon icon-sm"><use href="./icons.svg#chevron"></use></svg></a>
+              </div>
+              <div class="empty-state compact-empty">
+                <span class="empty-icon"><svg class="icon"><use href="./icons.svg#star"></use></svg></span>
+                <strong>Learner endorsements</strong>
+                <p>Review learners and publish professional recommendations.</p>
+                <a class="text-link" href="#recommendations">Open recommendations <svg class="icon icon-sm"><use href="./icons.svg#arrow"></use></svg></a>
+              </div>
+            </section>
+          </section>
+
+          <section class="management-footer" aria-label="Supporting mentor activity">
+            <section class="panel" id="messages" aria-labelledby="messages-title">
+              <div class="panel-topline">
+                <div class="section-heading"><div><h2 id="messages-title">Messages & notifications</h2><p>Communication and platform updates.</p></div></div>
+                <a class="text-link" href="#messages">Open <svg class="icon icon-sm"><use href="./icons.svg#arrow"></use></svg></a>
+              </div>
+              <div class="panel-body">
+                <ul class="divider-list">
+                  <li><a class="list-link" href="#messages"><span class="status-icon"><svg class="icon"><use href="./icons.svg#message"></use></svg></span><span class="list-link-copy"><strong>Messages</strong><span>Open mentor conversations</span></span><svg class="icon icon-sm"><use href="./icons.svg#chevron"></use></svg></a></li>
+                  <li><a class="list-link" href="#notifications"><span class="status-icon"><svg class="icon"><use href="./icons.svg#bell"></use></svg></span><span class="list-link-copy"><strong>Notification inbox</strong><span>Open mentor notifications</span></span><svg class="icon icon-sm"><use href="./icons.svg#chevron"></use></svg></a></li>
+                </ul>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="reviews-title">
+              <div class="panel-topline">
+                <div class="section-heading"><div><h2 id="reviews-title">Reviews & rating</h2><p>Mentor feedback summary.</p></div></div>
+                <svg class="icon" aria-hidden="true"><use href="./icons.svg#star"></use></svg>
+              </div>
+              <div class="panel-body">
+                <div class="review-summary">
+                  <span class="status-icon"><svg class="icon"><use href="./icons.svg#star"></use></svg></span>
+                  <span><strong>Rating summary</strong><span>Average, distribution, and recent reviews when available.</span></span>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <section class="compact-tools panel" aria-label="More mentor tools">
+            <a id="workshops" href="#workshops"><svg class="icon icon-sm"><use href="./icons.svg#book"></use></svg>My Workshops</a>
+            <a id="profile" href="#profile"><svg class="icon icon-sm"><use href="./icons.svg#user"></use></svg>Profile & availability</a>
+            <a id="notifications" href="#notifications"><svg class="icon icon-sm"><use href="./icons.svg#bell"></use></svg>Notifications</a>
+          </section>
+
+          <footer class="page-footnote">Mentor dashboard access remains approval-gated. This design preview does not change application access or authorization.</footer>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

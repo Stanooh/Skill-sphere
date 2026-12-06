@@ -2,46 +2,81 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useAuth } from '@/context/AuthContext';
+import { AlertCircle, ArrowRight, BookOpen, CalendarDays, CheckCircle2, ClipboardList, Clock, LoaderCircle, MessageSquare, Star, UserCircle, Users } from 'lucide-react';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
-import { StatCard, EmptyState } from '@/components/ui';
-import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui';
 import { Avatar } from '@/components/ui/Avatar';
-import { CalendarDays, ClipboardList, BookOpen, Users, ArrowRight, AlertCircle, Star } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { useAuth } from '@/context/AuthContext';
+import { getMyMentorProfile } from '@/services/mentorProfileService';
+import { getMentorRatingSummary, getMentorReviews } from '@/services/mentorReviewService';
 import { getSessionsForMentor } from '@/services/sessionService';
 import { getMentorWorkshops } from '@/services/workshopService';
-import { getMyMentorProfile } from '@/services/mentorProfileService';
-import { getMentorReviews, getMentorRatingSummary } from '@/services/mentorReviewService';
-import type { MentorProfile, MentorReview, MentorRatingSummary, Session, Workshop } from '@/types';
+import type { Availability, MentorProfile, MentorRatingSummary, MentorReview, Session, Workshop, WorkshopStatus } from '@/types';
+
+type DashboardState = 'loading' | 'ready' | 'error';
+
+const availabilityConfig: Record<Availability, string> = {
+  available: 'Available',
+  limited: 'Limited availability',
+  unavailable: 'Unavailable',
+};
+
+const workshopStatusConfig: Record<WorkshopStatus, { label: string; variant: 'gray' | 'green' | 'brand' | 'red' }> = {
+  draft: { label: 'Draft', variant: 'gray' },
+  published: { label: 'Published', variant: 'green' },
+  completed: { label: 'Completed', variant: 'brand' },
+  cancelled: { label: 'Cancelled', variant: 'red' },
+};
+
+function formatSessionDay(value: string) {
+  return new Date(value).toLocaleDateString(undefined, { weekday: 'short' });
+}
+
+function formatSessionDate(value: string) {
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function formatWorkshopDate(value: string) {
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 export function MentorDashboard() {
   const { user } = useAuth();
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [workshops, setWorkshops] = useState<Workshop[]>([]);
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [profile, setProfile] = useState<MentorProfile | null>(null);
   const [reviews, setReviews] = useState<MentorReview[]>([]);
   const [ratingSummary, setRatingSummary] = useState<MentorRatingSummary | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [workshops, setWorkshops] = useState<Workshop[]>([]);
+  const [state, setState] = useState<DashboardState>('loading');
+  const [snapshotTime, setSnapshotTime] = useState<number | null>(null);
 
   useEffect(() => {
     if (!user) return;
+
     let active = true;
-    const load = async () => {
-      const [prof, revs, summary, bookings, events] = await Promise.all([
-        getMyMentorProfile(user.id),
-        getMentorReviews(user.id),
-        getMentorRatingSummary(user.id),
-        getSessionsForMentor(user.id), getMentorWorkshops(user.id),
-      ]);
-      if (!active) return;
-      setSessions(bookings);
-      setWorkshops(events);
-      setState('ready');
-      setProfile(prof);
-      setReviews(revs);
-      setRatingSummary(summary);
-    };
-    void load().catch(() => { if (active) setState('error'); });
+    Promise.all([
+      getMyMentorProfile(user.id),
+      getMentorReviews(user.id),
+      getMentorRatingSummary(user.id),
+      getSessionsForMentor(user.id),
+      getMentorWorkshops(user.id),
+    ])
+      .then(([profileData, reviewsData, summaryData, sessionsData, workshopsData]) => {
+        if (!active) return;
+        setProfile(profileData);
+        setReviews(reviewsData);
+        setRatingSummary(summaryData);
+        setSessions(sessionsData);
+        setWorkshops(workshopsData);
+        setSnapshotTime(Date.now());
+        setState('ready');
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error('Failed to load mentor dashboard:', error);
+        setState('error');
+      });
     return () => {
       active = false;
     };
@@ -49,261 +84,380 @@ export function MentorDashboard() {
 
   if (!user) return null;
 
-  const profileReady = profile?.profileComplete === true;
+  if (state !== 'ready') {
+    return (
+      <DashboardLayout title="Mentor Dashboard" variant="mentor-dashboard">
+        <div className="card flex min-h-48 flex-col items-center justify-center gap-3 p-8 text-center" role={state === 'loading' ? 'status' : 'alert'}>
+          {state === 'loading' ? (
+            <>
+              <LoaderCircle className="h-7 w-7 animate-spin text-brand-800 motion-reduce:animate-none" aria-hidden="true" />
+              <p className="text-sm text-ink-500">Loading your mentor workspace…</p>
+            </>
+          ) : (
+            <>
+              <AlertCircle className="h-7 w-7 text-red-500" aria-hidden="true" />
+              <p className="font-semibold text-ink-900">Unable to load your dashboard</p>
+              <p className="text-sm text-ink-500">Please refresh the page to try again.</p>
+            </>
+          )}
+        </div>
+      </DashboardLayout>
+    );
+  }
 
-  const pendingRequests = sessions.filter((s) => s.status === 'pending');
-  const acceptedSessions = sessions.filter((s) => s.status === 'accepted');
-  if (state !== 'ready') return <DashboardLayout><p role="status">{state === 'loading' ? 'Loading dashboard…' : 'Could not load your dashboard. Please refresh.'}</p></DashboardLayout>;
+  const pendingRequests = sessions.filter((session) => session.status === 'pending');
+  const upcomingSessions = sessions.filter(
+    (session) => session.status === 'accepted' && new Date(session.scheduledDate).getTime() >= (snapshotTime ?? 0),
+  );
+  const profileComplete = profile?.profileComplete === true;
+  const availability = profile ? availabilityConfig[profile.availability] : null;
+  const totalReviews = ratingSummary?.totalReviews ?? profile?.reviewCount ?? 0;
+  const averageRating = ratingSummary?.averageRating ?? profile?.rating ?? 0;
 
   return (
-    <DashboardLayout>
-      <PageHeader title={`Welcome back, ${user.name.split(' ')[0]}`} description="Manage your mentorship requests, sessions, and workshops." />
-
-      {!profileReady && (
-        <div className="card p-5 mb-6 border-l-4 border-brand-500 bg-brand-50/40">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-brand-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold text-ink">Complete Your Mentor Profile</p>
-              <p className="text-sm text-ink-600 mt-1">
-                Your expertise has been verified! Now introduce yourself to learners by completing your professional profile.
-              </p>
-              <Link href="/mentor/profile" className="inline-block mt-3">
-                <Button size="sm" variant="primary">
-                  Complete Your Mentor Profile <ArrowRight className="h-4 w-4 ml-1" />
-                </Button>
-              </Link>
-            </div>
+    <DashboardLayout title="Mentor Dashboard" variant="mentor-dashboard">
+      <PageHeader
+        title={`Welcome back, ${user.name.split(' ')[0]}`}
+        description="Your mentorship workspace: stay on top of sessions, requests, and learner support."
+        action={
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Link href="/mentor/requests" className="btn-primary inline-flex min-h-11 items-center justify-center gap-2 px-4">
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+              Review requests
+              {pendingRequests.length > 0 && (
+                <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold" aria-label={`${pendingRequests.length} pending`}>
+                  {pendingRequests.length}
+                </span>
+              )}
+            </Link>
+            <Link href="/mentor/profile" className="btn-secondary inline-flex min-h-11 items-center justify-center gap-2 px-4">
+              <Clock className="h-4 w-4" aria-hidden="true" />
+              Manage availability
+            </Link>
           </div>
+        }
+      />
+
+      <section className="mb-6 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-ink-200 bg-ink-200 sm:grid-cols-3" aria-label="Mentor status">
+        <div className="flex items-center gap-3 bg-white px-4 py-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-800">
+            <UserCircle className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-ink-500">Profile</p>
+            <p className="text-sm font-semibold text-ink-900">{profileComplete ? 'Ready for learners' : 'Needs completion'}</p>
+          </div>
+          <Badge variant={profileComplete ? 'green' : 'amber'}>{profileComplete ? 'Complete' : 'Incomplete'}</Badge>
+        </div>
+        <div className="flex items-center gap-3 bg-white px-4 py-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-50 text-ink-500">
+            <CalendarDays className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-ink-500">Availability</p>
+            <p className="text-sm font-semibold text-ink-900">{availability ?? 'Not set up'}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 bg-white px-4 py-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-green-50 text-green-700">
+            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-ink-500">Mentor access</p>
+            <p className="text-sm font-semibold text-ink-900">Approved workspace</p>
+          </div>
+        </div>
+      </section>
+
+      {!profileComplete && (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4" role="status">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-amber-900">Complete your mentor profile</p>
+            <p className="mt-1 text-sm text-amber-800">A complete profile helps learners understand your expertise and mentorship style.</p>
+          </div>
+          <Link href="/mentor/profile" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-amber-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
+            Update profile <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </div>
       )}
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard label="Pending Requests" value={pendingRequests.length} icon={<ClipboardList className="w-5 h-5" />} />
-        <StatCard label="Confirmed Sessions" value={acceptedSessions.length} icon={<CalendarDays className="w-5 h-5" />} />
-        <StatCard label="Active Workshops" value={workshops.filter((w) => w.status === 'published').length} icon={<BookOpen className="w-5 h-5" />} />
-        <StatCard
-          label="Rating"
-          value={
-            (ratingSummary ? ratingSummary.totalReviews : (profile?.reviewCount ?? 0)) > 0
-              ? (ratingSummary ? ratingSummary.averageRating : (profile?.rating ?? 0)).toFixed(1)
-              : 'No ratings'
-          }
-          icon={<Users className="w-5 h-5" />}
-          sublabel={
-            (ratingSummary ? ratingSummary.totalReviews : (profile?.reviewCount ?? 0)) > 0
-              ? `${ratingSummary ? ratingSummary.totalReviews : profile?.reviewCount} ${
-                  (ratingSummary ? ratingSummary.totalReviews : profile?.reviewCount) === 1
-                    ? 'review'
-                    : 'reviews'
-                }`
-              : '0 reviews'
-          }
-        />
-      </div>
+      <div className="grid gap-5 lg:grid-cols-5">
+        <section className="card overflow-hidden lg:col-span-3" aria-labelledby="upcoming-sessions-heading">
+          <div className="flex items-center justify-between gap-4 border-b border-ink-100 px-5 py-4">
+            <div className="min-w-0">
+              <h2 id="upcoming-sessions-heading" className="text-lg font-bold text-ink-900">Upcoming sessions</h2>
+              <p className="mt-0.5 text-sm text-ink-500">Your confirmed mentorship schedule</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <Badge variant={upcomingSessions.length > 0 ? 'green' : 'gray'}>{upcomingSessions.length} scheduled</Badge>
+              <Link href="/mentor/sessions" className="hidden items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800 sm:inline-flex">
+                View all <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+          {upcomingSessions.length === 0 ? (
+            <EmptyState
+              icon={<CalendarDays className="h-6 w-6" />}
+              title="No upcoming sessions"
+              description="Accepted mentorship sessions will appear here."
+              action={
+                <Link href="/mentor/sessions" className="btn-secondary btn-sm inline-flex min-h-10 items-center justify-center gap-2">
+                  Open sessions
+                </Link>
+              }
+              className="!py-8"
+            />
+          ) : (
+            <ul className="divide-y divide-ink-100">
+              {upcomingSessions.slice(0, 4).map((session) => (
+                <li key={session.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <time dateTime={session.scheduledDate} className="flex w-12 shrink-0 flex-col items-center border-r border-ink-100 pr-3 text-center">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{formatSessionDay(session.scheduledDate)}</span>
+                      <span className="text-sm font-bold text-ink-900">{formatSessionDate(session.scheduledDate)}</span>
+                    </time>
+                    <Avatar src={session.learnerAvatar} name={session.learnerName || 'SkillSphere Learner'} size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink-900">{session.title}</p>
+                      <p className="mt-0.5 truncate text-xs text-ink-500">
+                        with <span className="font-medium text-ink-700">{session.learnerName || 'SkillSphere Learner'}</span>
+                        {' · '}{session.durationMinutes} min
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant="green">Confirmed</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* Pending requests */}
-        <div className="card p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-ink">Pending Requests</h2>
-            <Link href="/mentor/requests"><Button variant="ghost" size="sm">View all <ArrowRight className="w-4 h-4" /></Button></Link>
+        <section className="card overflow-hidden lg:col-span-2" aria-labelledby="pending-requests-heading">
+          <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-4">
+            <div className="min-w-0">
+              <h2 id="pending-requests-heading" className="text-lg font-bold text-ink-900">Mentorship requests</h2>
+              <p className="mt-0.5 text-sm text-ink-500">Learners waiting for your response</p>
+            </div>
+            <Badge variant={pendingRequests.length > 0 ? 'amber' : 'gray'}>{pendingRequests.length} pending</Badge>
           </div>
           {pendingRequests.length === 0 ? (
             <EmptyState
-              icon={<ClipboardList className="w-6 h-6" />}
-              title="No pending requests"
-              description="New mentorship requests will appear here."
+              icon={<Users className="h-6 w-6" />}
+              title="You're all caught up"
+              description="New mentorship requests will show up here."
+              className="!py-8"
             />
           ) : (
-            <div className="space-y-3">
-              {pendingRequests.slice(0, 3).map((s) => (
-                <div key={s.id} className="flex items-center justify-between border-b border-ink-50 last:border-0 pb-3 last:pb-0">
-                  <div>
-                    <p className="text-sm font-medium text-ink">{s.title}</p>
-                    <p className="text-xs text-ink-400">{new Date(s.scheduledDate).toLocaleDateString()}</p>
+            <ul className="divide-y divide-ink-100">
+              {pendingRequests.slice(0, 4).map((request) => (
+                <li key={request.id} className="flex items-start gap-3 px-5 py-4">
+                  <Avatar src={request.learnerAvatar} name={request.learnerName || 'SkillSphere Learner'} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-ink-900">{request.title}</p>
+                    <p className="mt-1 truncate text-xs text-ink-500">{request.learnerName || 'SkillSphere Learner'}</p>
+                    <p className="mt-1 text-xs text-ink-400">
+                      {formatSessionDate(request.scheduledDate)} · {request.durationMinutes} min
+                    </p>
                   </div>
-                  <Link href="/mentor/requests"><Button size="sm">Review</Button></Link>
-                </div>
+                  <Link
+                    href={`/mentor/requests?requestId=${encodeURIComponent(request.id)}`}
+                    className="btn-secondary btn-sm inline-flex min-h-10 shrink-0 items-center justify-center"
+                    aria-label={`Review request from ${request.learnerName || 'learner'}`}
+                  >
+                    Review
+                  </Link>
+                </li>
               ))}
+            </ul>
+          )}
+          {pendingRequests.length > 0 && (
+            <div className="border-t border-ink-100 px-5 py-3">
+              <Link href="/mentor/requests" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
+                Manage all requests <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
             </div>
           )}
-        </div>
-
-        {/* Upcoming sessions */}
-        <div className="card p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold text-ink">Upcoming Sessions</h2>
-            <Link href="/mentor/sessions"><Button variant="ghost" size="sm">View all <ArrowRight className="w-4 h-4" /></Button></Link>
-          </div>
-          {acceptedSessions.length === 0 ? (
-            <EmptyState
-              icon={<CalendarDays className="w-6 h-6" />}
-              title="No upcoming sessions"
-              description="Accepted sessions will appear here."
-            />
-          ) : (
-            <div className="space-y-3">
-              {acceptedSessions.slice(0, 3).map((s) => (
-                <div key={s.id} className="flex items-center justify-between border-b border-ink-50 last:border-0 pb-3 last:pb-0">
-                  <div>
-                    <p className="text-sm font-medium text-ink">{s.title}</p>
-                    <p className="text-xs text-ink-400">{new Date(s.scheduledDate).toLocaleDateString()}</p>
-                  </div>
-                  <span className="text-xs text-green-700">Confirmed</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        </section>
       </div>
 
-      {/* Workshops */}
-      <div className="mt-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-ink">Your Workshops</h2>
-          <Link href="/mentor/workshops"><Button variant="ghost" size="sm">Manage <ArrowRight className="w-4 h-4" /></Button></Link>
-        </div>
-        {workshops.length === 0 ? (
-          <div className="card">
+      <div className="mt-6 grid gap-5 lg:grid-cols-5">
+        <section className="card p-5 lg:col-span-3" aria-labelledby="workshops-heading">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h2 id="workshops-heading" className="text-lg font-bold text-ink-900">My workshops</h2>
+              <p className="mt-0.5 text-sm text-ink-500">Your workshop activity</p>
+            </div>
+            <Link href="/mentor/workshops" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
+              Manage <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+          {workshops.length === 0 ? (
             <EmptyState
-              icon={<BookOpen className="w-6 h-6" />}
+              icon={<BookOpen className="h-6 w-6" />}
               title="No workshops yet"
-              description="Create a workshop to share your expertise with learners."
-              action={<Link href="/mentor/workshops"><Button>Create Workshop</Button></Link>}
+              description="Your workshops will appear here when you create them."
+              action={
+                <Link href="/mentor/workshops" className="btn-secondary btn-sm inline-flex min-h-10 items-center justify-center gap-2">
+                  Open workshops
+                </Link>
+              }
+              className="!py-8"
             />
+          ) : (
+            <ul className="divide-y divide-ink-100">
+              {workshops.slice(0, 4).map((workshop) => {
+                const status = workshopStatusConfig[workshop.status];
+                return (
+                  <li key={workshop.id} className="flex flex-col gap-2 py-3 first:pt-1 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink-900">{workshop.title}</p>
+                      <p className="mt-1 text-xs text-ink-500">
+                        {formatWorkshopDate(workshop.date)} · {workshop.registeredCount}/{workshop.capacity} registered
+                      </p>
+                    </div>
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="card p-5 lg:col-span-2" aria-labelledby="supporting-tools-heading">
+          <div className="mb-3">
+            <h2 id="supporting-tools-heading" className="text-lg font-bold text-ink-900">Supporting tools</h2>
+            <p className="mt-0.5 text-sm text-ink-500">Stay connected and support learners</p>
           </div>
-        ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {workshops.slice(0, 3).map((w) => (
-              <div key={w.id} className="card p-5">
-                <h3 className="font-semibold text-ink mb-1">{w.title}</h3>
-                <p className="text-sm text-ink-400 mb-3">{new Date(w.date).toLocaleDateString()}</p>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-ink-400">{w.registeredCount}/{w.capacity} registered</span>
-                  <span className="text-ink-400">{w.durationMinutes} min</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+          <nav aria-label="Mentor tools" className="divide-y divide-ink-100">
+            <Link href="/mentor/student-recommendations" className="group flex items-center gap-3 py-3 first:pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-800">
+                <Star className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink-900">Student recommendations</span>
+                <span className="mt-0.5 block text-xs text-ink-500">Review learners and publish recommendations</span>
+              </span>
+              <ArrowRight className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </Link>
+            <Link href="/mentor/messages" className="group flex items-center gap-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-50 text-ink-600">
+                <MessageSquare className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink-900">Messages</span>
+                <span className="mt-0.5 block text-xs text-ink-500">Continue learner conversations</span>
+              </span>
+              <ArrowRight className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </Link>
+            <Link href="/mentor/profile" className="group flex items-center gap-3 py-3 last:pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-ink-50 text-ink-600">
+                <UserCircle className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink-900">Profile & availability</span>
+                <span className="mt-0.5 block text-xs text-ink-500">Update your mentor details and schedule</span>
+              </span>
+              <ArrowRight className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </Link>
+          </nav>
+        </section>
       </div>
 
-      {/* Learner Feedback & Reviews */}
-      <div className="mt-8">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-semibold text-ink">Learner Reviews & Ratings</h2>
-            <p className="text-sm text-ink-400">Feedback and performance metrics from learners you have mentored.</p>
-          </div>
+      <section className="mt-6" aria-label="Mentor reviews">
+        <div className="mb-3">
+          <h2 className="text-lg font-bold text-ink-900">Reviews & ratings</h2>
+          <p className="mt-0.5 text-sm text-ink-500">Feedback shared by learners you have supported</p>
         </div>
-
-        <div className="grid lg:grid-cols-3 gap-6">
-          {/* Summary Card */}
-          <div className="card p-6 flex flex-col justify-center">
-            <div className="text-center pb-4 border-b border-ink-100">
-              <div className="text-4xl font-extrabold text-ink">
-                {ratingSummary && ratingSummary.totalReviews > 0 ? ratingSummary.averageRating.toFixed(1) : '—'}
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="card p-5">
+            <div className="flex items-center gap-4">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Overall rating</p>
+                <p className="mt-1 text-3xl font-bold text-ink-900">{totalReviews > 0 ? averageRating.toFixed(1) : '—'}</p>
               </div>
-              <div className="flex items-center justify-center gap-1 my-2">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <Star
-                    key={star}
-                    className={`w-5 h-5 ${
-                      ratingSummary && ratingSummary.averageRating >= star
-                        ? 'text-amber-500 fill-amber-500'
-                        : ratingSummary && ratingSummary.averageRating >= star - 0.5
-                        ? 'text-amber-500 fill-amber-500/50'
-                        : 'text-ink-200'
-                    }`}
-                  />
-                ))}
+              <div className="min-w-0">
+                <div role="img" aria-label={`${averageRating.toFixed(1)} out of 5 stars`} className="flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      className={`h-4 w-4 ${
+                        averageRating >= star
+                          ? 'fill-amber-400 text-amber-400'
+                          : averageRating >= star - 0.5
+                            ? 'fill-amber-400/50 text-amber-400'
+                            : 'text-ink-200'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  ))}
+                </div>
+                <p className="mt-1 text-xs text-ink-500">{totalReviews} {totalReviews === 1 ? 'review' : 'reviews'}</p>
               </div>
-              <p className="text-sm text-ink-400">
-                {ratingSummary && ratingSummary.totalReviews > 0
-                  ? `Based on ${ratingSummary.totalReviews} ${ratingSummary.totalReviews === 1 ? 'review' : 'reviews'}`
-                  : 'No reviews received yet'}
-              </p>
             </div>
-
-            {/* Distribution Bars */}
-            <div className="space-y-2 pt-4">
+            <div className="mt-5 space-y-2.5">
               {[5, 4, 3, 2, 1].map((stars) => {
                 const count = ratingSummary?.distribution[stars as 1 | 2 | 3 | 4 | 5] ?? 0;
-                const total = ratingSummary?.totalReviews ?? 0;
-                const percentage = total > 0 ? Math.round((count / total) * 100) : 0;
+                const percentage = totalReviews > 0 ? (count / totalReviews) * 100 : 0;
                 return (
                   <div key={stars} className="flex items-center gap-2 text-xs">
-                    <span className="w-12 text-ink-400 flex items-center gap-1 font-medium">
-                      {stars} <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
-                    </span>
-                    <div className="flex-1 bg-ink-100 h-2 rounded-full overflow-hidden">
-                      <div
-                        className="bg-amber-500 h-full rounded-full transition-all duration-300"
-                        style={{ width: `${percentage}%` }}
-                      />
+                    <span className="w-3 text-right font-medium text-ink-500">{stars}</span>
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" />
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100">
+                      <div className="h-full rounded-full bg-amber-400 transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${percentage}%` }} />
                     </div>
-                    <span className="w-8 text-right text-ink-400">{count}</span>
+                    <span className="w-5 text-right text-ink-400">{count}</span>
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Reviews List */}
-          <div className="lg:col-span-2 card p-6">
-            <h3 className="font-semibold text-ink mb-4">Recent Reviews</h3>
+          <div className="card p-5 lg:col-span-2">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-ink-900">Learner reviews</h3>
+                <p className="mt-0.5 text-xs text-ink-500">Most recent feedback</p>
+              </div>
+              <Badge variant="gray">{reviews.length} total</Badge>
+            </div>
             {reviews.length === 0 ? (
               <EmptyState
-                icon={<Users className="w-6 h-6" />}
+                icon={<Star className="h-6 w-6" />}
                 title="No reviews yet"
-                description="Once learners complete sessions or attend workshops with you, their verified reviews will appear here."
+                description="Learner feedback will appear here after a mentorship."
+                className="!py-8"
               />
             ) : (
-              <div className="space-y-4 divide-y divide-ink-100">
-                {reviews.map((rev) => (
-                  <div key={rev.id} className="pt-4 first:pt-0">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar src={rev.learnerAvatar} name={rev.learnerName || 'Learner'} size="sm" />
-                        <div>
-                          <p className="text-sm font-semibold text-ink">{rev.learnerName || 'Learner'}</p>
-                          <p className="text-xs text-ink-400">
-                            {new Date(rev.createdAt).toLocaleDateString(undefined, {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                            })}
-                          </p>
-                        </div>
+              <ul className="divide-y divide-ink-100">
+                {reviews.map((review) => (
+                  <li key={review.id} className="flex gap-3 py-4 first:pt-2">
+                    <Avatar src={review.learnerAvatar} name={review.learnerName || 'SkillSphere Learner'} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <p className="text-sm font-semibold text-ink-900">{review.learnerName || 'SkillSphere Learner'}</p>
+                        <time dateTime={review.createdAt} className="text-xs text-ink-400">
+                          {new Date(review.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </time>
                       </div>
-                      <div className="flex items-center gap-0.5">
+                      <div role="img" aria-label={`${review.rating} out of 5 stars`} className="mt-1.5 flex items-center gap-0.5">
                         {[1, 2, 3, 4, 5].map((star) => (
                           <Star
                             key={star}
-                            className={`w-3.5 h-3.5 ${
-                              rev.rating >= star
-                                ? 'text-amber-500 fill-amber-500'
-                                : 'text-ink-200'
-                            }`}
+                            className={`h-3.5 w-3.5 ${review.rating >= star ? 'fill-amber-400 text-amber-400' : 'text-ink-200'}`}
+                            aria-hidden="true"
                           />
                         ))}
                       </div>
+                      <p className="mt-2 text-sm leading-relaxed text-ink-600">{review.review || 'Rating provided without written comment.'}</p>
                     </div>
-                    {rev.review ? (
-                      <p className="text-sm text-ink-600 leading-relaxed whitespace-pre-line pl-10">
-                        {rev.review}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-ink-400 italic pl-10">Rating provided without written comment.</p>
-                    )}
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
         </div>
-      </div>
+      </section>
     </DashboardLayout>
   );
 }

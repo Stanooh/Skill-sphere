@@ -56,14 +56,16 @@ export function EmptyState({
   title,
   description,
   action,
+  className = '',
 }: {
   icon: ReactNode;
   title: string;
   description: string;
   action?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center text-center py-16 px-6">
+    <div className={`flex flex-col items-center justify-center text-center py-16 px-6 ${className}`}>
       <div className="w-14 h-14 rounded-2xl bg-ink-100 flex items-center justify-center text-ink-300 mb-4">
         {icon}
       </div>
