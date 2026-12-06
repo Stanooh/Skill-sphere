@@ -207,6 +207,7 @@ export interface MentorRecommendation {
   mentor: Mentor;
   matchScore: number;
   matchingSkills: Skill[];
+  relatedMatchingSkills: Skill[];
   matchPercentage: number;
 }
 

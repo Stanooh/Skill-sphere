@@ -34,10 +34,12 @@ import {
 } from '@/services/contactRequestService';
 import { deleteOwnAccount } from '@/services/accountService';
 import { DeleteAccountDialog } from '@/components/account/DeleteAccountDialog';
+import { notifyLearnerProfileSaved } from '@/hooks/useLearnerMentorRecommendations';
 import { createClient } from '@/lib/supabase/client';
 import { getErrorMessage } from '@/lib/network';
 
 const steps = ['Basic Info', 'Skills & Interests', 'Skill Levels', 'Learning Goal', 'Preferences'];
+const validSkillLevels: SkillLevel[] = ['beginner', 'intermediate', 'advanced', 'expert'];
 
 export function LearnerProfilePage() {
   const { user, logout } = useAuth();
@@ -46,6 +48,7 @@ export function LearnerProfilePage() {
 
   const [step, setStep] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [hasCompletedProfile, setHasCompletedProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const profileSavePending = useRef(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -90,6 +93,7 @@ export function LearnerProfilePage() {
       const names = await fetchProfileIdentities(recs.map((r) => r.mentorId));
       if (!active) return;
       setIdentities(names);
+      setHasCompletedProfile(lpData?.profile_complete === true);
 
       if (lpData) {
         if (lpData.bio) setBio(lpData.bio);
@@ -98,7 +102,7 @@ export function LearnerProfilePage() {
         if (lpData.learning_goal) setLearningGoal(lpData.learning_goal);
         if (lpData.target_timeframe) setTargetTimeframe(lpData.target_timeframe);
         if (lpData.available_hours_per_week) setAvailableHours(lpData.available_hours_per_week);
-        if (lpData.skill_ids) setSelectedSkillIds(lpData.skill_ids);
+        if (Array.isArray(lpData.skill_ids)) setSelectedSkillIds(lpData.skill_ids);
         if (lpData.skill_levels) setSkillLevels(lpData.skill_levels);
         if (typeof lpData.employer_visibility === 'boolean') setEmployerVisibility(lpData.employer_visibility);
       }
@@ -119,8 +123,23 @@ export function LearnerProfilePage() {
     {profileState === 'loading' ? 'Loading profile…' : 'Could not load your profile. Please refresh to try again.'}
   </p></DashboardLayout>;
 
+  const availableSkillIds = selectedSkillIds.filter((id) => skills.some((skill) => skill.id === id));
+  const completedSteps = [
+    Boolean(bio.trim() && location.trim()),
+    availableSkillIds.length > 0,
+    availableSkillIds.every((id) => validSkillLevels.includes(skillLevels[id])),
+    Boolean(learningGoal.trim()),
+  ];
+
   const handleSave = async () => {
     if (profileSavePending.current) return;
+    const incompleteStep = completedSteps.indexOf(false);
+    if (incompleteStep !== -1) {
+      setStep(incompleteStep);
+      show('Complete the required profile information before saving.', 'error');
+      return;
+    }
+
     profileSavePending.current = true;
     setSavingProfile(true);
     const fallback = 'Could not save your learner profile.';
@@ -135,15 +154,21 @@ export function LearnerProfilePage() {
           learning_goal: learningGoal,
           target_timeframe: targetTimeframe,
           available_hours_per_week: availableHours,
-          skill_ids: selectedSkillIds,
-          skill_levels: skillLevels,
+          skill_ids: availableSkillIds,
+          skill_levels: Object.fromEntries(availableSkillIds.map((id) => [id, skillLevels[id]])),
           profile_complete: true,
           updated_at: new Date().toISOString(),
         }, { onConflict: 'user_id' }).select('user_id').single();
       if (error) throw new Error(getErrorMessage(error, fallback));
+      notifyLearnerProfileSaved(user.id);
       setSaved(true);
+      setHasCompletedProfile(true);
       show('Profile saved successfully.', 'success');
-      setTimeout(() => setSaved(false), 2000);
+      if (!hasCompletedProfile) {
+        router.push('/learner#recommended-mentors');
+      } else {
+        setTimeout(() => setSaved(false), 2000);
+      }
     } catch (error) {
       show(getErrorMessage(error, fallback), 'error');
     } finally {
@@ -201,14 +226,6 @@ export function LearnerProfilePage() {
     await deleteOwnAccount();
     await logout();
     router.push('/');
-  };
-
-  const canProceed = () => {
-    if (step === 0) return bio.trim() && location.trim();
-    if (step === 1) return selectedSkillIds.length > 0;
-    if (step === 2) return selectedSkillIds.every((id) => skillLevels[id]);
-    if (step === 3) return learningGoal.trim();
-    return true;
   };
 
   const progressValue = ((step + 1) / steps.length) * 100;
@@ -316,7 +333,7 @@ export function LearnerProfilePage() {
               </p>
               <SkillSelector
                 skills={skills}
-                selectedIds={selectedSkillIds}
+                selectedIds={availableSkillIds}
                 selectedLevels={skillLevels}
                 onChange={(ids, levels) => {
                   setSelectedSkillIds(ids);
@@ -332,11 +349,11 @@ export function LearnerProfilePage() {
               <p className="text-sm text-ink-400 mb-4">
                 Specify your current proficiency level for each chosen skill.
               </p>
-              {selectedSkillIds.length === 0 ? (
+              {availableSkillIds.length === 0 ? (
                 <p className="text-sm text-ink-400">No skills selected. Go back and select skills first.</p>
               ) : (
                 <div className="space-y-3">
-                  {selectedSkillIds.map((skillId) => {
+                  {availableSkillIds.map((skillId) => {
                     const skill = skills.find((s) => s.id === skillId);
                     if (!skill) return null;
                     return (
@@ -405,7 +422,7 @@ export function LearnerProfilePage() {
               />
               <div className="bg-ink-100 rounded-lg p-4 space-y-1.5 border border-ink-200 text-sm">
                 <p className="font-medium text-ink">Summary Preview</p>
-                <p className="text-ink-400">Skills selected: {selectedSkillIds.length}</p>
+                <p className="text-ink-400">Skills selected: {availableSkillIds.length}</p>
                 <p className="text-ink-400">Target Goal: {learningGoal || 'Not set'}</p>
                 <p className="text-ink-400">Timeframe: {targetTimeframe || 'Not specified'}</p>
                 <p className="text-ink-400">Commitment: {availableHours} hrs/week</p>
@@ -423,11 +440,11 @@ export function LearnerProfilePage() {
               Previous
             </Button>
             {step < steps.length - 1 ? (
-              <Button onClick={() => setStep(step + 1)} disabled={!canProceed()}>
+              <Button onClick={() => setStep(step + 1)} disabled={!completedSteps[step]}>
                 Next
               </Button>
             ) : (
-              <Button onClick={handleSave} disabled={!canProceed() || savingProfile}>
+              <Button onClick={handleSave} disabled={savingProfile}>
                 {saved ? (
                   <>
                     <Check className="w-4 h-4" /> Saved!

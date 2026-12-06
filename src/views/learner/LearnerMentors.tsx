@@ -5,43 +5,42 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { MentorCard } from '@/components/mentors/MentorCard';
+import { RecommendedMentorList } from '@/components/mentors/RecommendedMentorList';
 import { EmptyState } from '@/components/ui';
 import { Search, Compass } from 'lucide-react';
 import { getSavedMentorIds, saveMentor, unsaveMentor } from '@/services/savedMentorService';
-import { getEligibleMentors, getRecommendedEligibleMentors } from '@/services/mentorProfileService';
-import type { Mentor, MentorRecommendation } from '@/types';
+import { getEligibleMentors } from '@/services/mentorProfileService';
+import type { Mentor } from '@/types';
 
 export function LearnerMentorsPage() {
   const { user } = useAuth();
+  const learnerId = user?.id;
   const { show } = useToast();
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'recommended' | 'all'>('recommended');
   const [allMentors, setAllMentors] = useState<Mentor[]>([]);
-  const [recommendations, setRecommendations] = useState<MentorRecommendation[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [directoryState, setDirectoryState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
-    if (!user) return;
+    if (!learnerId) return;
     let active = true;
     const load = async () => {
-      const [eligible, recommended, saved] = await Promise.all([
+      const [eligible, saved] = await Promise.all([
         getEligibleMentors(),
-        getRecommendedEligibleMentors(user.id),
-        getSavedMentorIds(user.id),
+        getSavedMentorIds(learnerId),
       ]);
       if (!active) return;
       setAllMentors(eligible);
-      setRecommendations(recommended);
       setSavedIds(new Set(saved));
-      setLoading(false);
+      setDirectoryState('ready');
     };
-    void load();
+    void load().catch(() => { if (active) setDirectoryState('error'); });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [learnerId]);
 
   if (!user) return null;
 
@@ -79,18 +78,15 @@ export function LearnerMentorsPage() {
     }
   };
 
-  const filterFn = (mentor: Mentor) => {
-    if (!query) return true;
-    const q = query.toLowerCase();
+  const normalizedQuery = query.trim().toLowerCase();
+  const matchesQuery = (mentor: Mentor) => {
     return (
-      mentor.user.name.toLowerCase().includes(q) ||
-      mentor.profile.professionalTitle.toLowerCase().includes(q) ||
-      mentor.skills.some((s) => s.name.toLowerCase().includes(q))
+      mentor.user.name.toLowerCase().includes(normalizedQuery) ||
+      mentor.profile.professionalTitle.toLowerCase().includes(normalizedQuery) ||
+      mentor.skills.some((skill) => skill.name.toLowerCase().includes(normalizedQuery))
     );
   };
-
-  const filteredMentors = view === 'recommended' ? recommendations : allMentors.map((m) => ({ mentor: m, matchPercentage: undefined, matchingSkills: [], matchScore: 0 }));
-  const displayed = filteredMentors.filter((r) => filterFn(r.mentor));
+  const displayed = allMentors.filter(matchesQuery);
 
   return (
     <DashboardLayout>
@@ -122,26 +118,33 @@ export function LearnerMentorsPage() {
         </div>
       </div>
 
-      {loading ? (
-        <div className="card p-8 text-center text-ink-400">Loading mentors...</div>
+      {view === 'recommended' ? (
+        <RecommendedMentorList
+          learnerId={user.id}
+          savedIds={savedIds}
+          onSaveToggle={directoryState === 'ready' ? handleSaveToggle : undefined}
+          filterMentor={matchesQuery}
+        />
+      ) : directoryState === 'loading' ? (
+        <p className="card p-8 text-center text-ink-400" role="status">Loading mentors...</p>
+      ) : directoryState === 'error' ? (
+        <p className="card p-8 text-center text-ink-400" role="alert">Could not load mentors. Please refresh the page.</p>
       ) : displayed.length === 0 ? (
         <div className="card">
           <EmptyState
             icon={<Compass className="w-6 h-6" />}
-            title={view === 'recommended' ? 'No recommendations yet' : 'No mentors found'}
-            description={view === 'recommended' ? 'Complete your profile and select skills to get personalized recommendations.' : 'Try a different search term.'}
+            title="No mentors found"
+            description="Try a different search term."
           />
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {displayed.map((rec) => (
+          {displayed.map((mentor) => (
             <MentorCard
-              key={rec.mentor.user.id}
-              mentor={rec.mentor}
-              matchPercentage={rec.matchPercentage}
-              matchingSkills={rec.matchingSkills}
-              isSaved={savedIds.has(rec.mentor.user.id)}
-              onSaveToggle={() => handleSaveToggle(rec.mentor.user.id)}
+              key={mentor.user.id}
+              mentor={mentor}
+              isSaved={savedIds.has(mentor.user.id)}
+              onSaveToggle={() => handleSaveToggle(mentor.user.id)}
             />
           ))}
         </div>

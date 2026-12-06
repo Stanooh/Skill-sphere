@@ -57,12 +57,34 @@ type DbMentorProfile = {
   profiles?: { id: string; full_name: string | null; email: string | null; avatar_url?: string | null } | null;
 };
 
+type DbMentorRecommendation = Pick<DbMentorProfile,
+  | 'id' | 'user_id' | 'professional_title' | 'bio' | 'location' | 'experience_years' | 'education' | 'certifications' | 'company'
+  | 'availability' | 'accepting_learners' | 'mentorship_areas' | 'skill_ids' | 'rating' | 'review_count'
+  | 'avatar_url' | 'profile_complete' | 'activated' | 'published' | 'created_at' | 'updated_at' | 'profiles'
+> & {
+  skills: Skill[];
+  matching_skills: Skill[];
+  related_matching_skills: Skill[];
+  match_score: number;
+  match_percentage: number;
+};
+
+type DbLearnerMentorRecommendations = {
+  profile_complete: boolean;
+  recommendations: DbMentorRecommendation[];
+};
+
+export interface LearnerMentorRecommendations {
+  profileComplete: boolean;
+  recommendations: MentorRecommendation[];
+}
+
 function reportError(operation: string, error: unknown): void {
   reportNetworkError(error);
   console.error(`[mentor-profile] ${operation} failed`, error);
 }
 
-function mapProfile(row: DbMentorProfile): MentorProfile {
+function mapProfile(row: Pick<DbMentorProfile, 'id' | 'user_id'> & Partial<DbMentorProfile>): MentorProfile {
   return {
     id: row.id,
     userId: row.user_id,
@@ -104,10 +126,9 @@ function formatSkillName(id: string): string {
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
-function mapMentor(row: DbMentorProfile, skillsCatalogue?: Skill[]): Mentor {
-  const profile = mapProfile(row);
+function mapMentorUser(row: Pick<DbMentorProfile, 'user_id' | 'profiles' | 'avatar_url' | 'created_at'>): User {
   const dbUser = row.profiles;
-  const user: User = {
+  return {
     id: row.user_id,
     role: 'mentor',
     name: dbUser?.full_name || dbUser?.email || 'Mentor',
@@ -115,6 +136,11 @@ function mapMentor(row: DbMentorProfile, skillsCatalogue?: Skill[]): Mentor {
     avatar: row.avatar_url || dbUser?.avatar_url || undefined,
     createdAt: row.created_at,
   };
+}
+
+function mapMentor(row: DbMentorProfile, skillsCatalogue?: Skill[]): Mentor {
+  const profile = mapProfile(row);
+  const user = mapMentorUser(row);
   const catalogue = skillsCatalogue ?? [];
   const skills = profile.skillIds
     .map((skillId) => {
@@ -418,86 +444,28 @@ export async function getEligibleMentor(idOrUserId: string): Promise<Mentor | nu
   return mapMentor(mentorResult as DbMentorProfile, skillsList);
 }
 
-export async function getLearnerProfileFromSupabase(userId: string): Promise<{ skillIds: string[] } | null> {
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('learner_profiles')
-    .select('skill_ids')
-    .eq('user_id', userId)
-    .maybeSingle();
+export async function getLearnerMentorRecommendations(signal: AbortSignal): Promise<LearnerMentorRecommendations> {
+  const { data, error } = await createClient()
+    .rpc('get_learner_mentor_recommendations')
+    .abortSignal(signal);
 
-  if (error || !data) return null;
-  return { skillIds: (data.skill_ids as string[]) ?? [] };
-}
-
-export async function getRecommendedEligibleMentors(
-  learnerSkillIdsOrUserId: string[] | string
-): Promise<MentorRecommendation[]> {
-  let learnerSkillIds: string[] = [];
-
-  if (typeof learnerSkillIdsOrUserId === 'string') {
-    const dbLearner = await getLearnerProfileFromSupabase(learnerSkillIdsOrUserId);
-    learnerSkillIds = dbLearner?.skillIds ?? [];
-  } else {
-    learnerSkillIds = learnerSkillIdsOrUserId;
+  if (error) {
+    if (!signal.aborted) reportError('load learner mentor recommendations', error);
+    throw error;
+  }
+  const result = data as DbLearnerMentorRecommendations | null;
+  if (typeof result?.profile_complete !== 'boolean' || !Array.isArray(result.recommendations)) {
+    throw new Error('Could not load mentor recommendations.');
   }
 
-  const mentors = await getEligibleMentors();
-  const catalogue = await fetchSkillCatalogue();
-  const learnerSkillsSet = new Set(learnerSkillIds);
-
-  // Map related skill IDs for fuzzy matching
-  const relatedSkillMap = new Map<string, string[]>();
-  for (const s of catalogue) {
-    if (s.relatedSkillIds) {
-      relatedSkillMap.set(s.id, s.relatedSkillIds);
-    }
-  }
-
-  const recommendations = mentors
-    .map((mentor) => {
-      const exactMatchingSkills = mentor.skills.filter((skill) => learnerSkillsSet.has(skill.id));
-
-      const relatedMatchingSkills = mentor.skills.filter((skill) => {
-        if (learnerSkillsSet.has(skill.id)) return false;
-        const related = relatedSkillMap.get(skill.id) ?? [];
-        return related.some((rId) => learnerSkillsSet.has(rId));
-      });
-
-      const availabilityBonus =
-        mentor.profile.availability === 'available' ? 15 : mentor.profile.availability === 'limited' ? 5 : 0;
-      const ratingBonus = Math.round((mentor.profile.rating || 0) * 4);
-
-      const matchScore =
-        exactMatchingSkills.length * 25 +
-        relatedMatchingSkills.length * 10 +
-        availabilityBonus +
-        ratingBonus;
-
-      const allMatching = [...exactMatchingSkills, ...relatedMatchingSkills];
-
-      const matchPercentage =
-        learnerSkillsSet.size > 0
-          ? Math.min(100, Math.round((exactMatchingSkills.length / learnerSkillsSet.size) * 100))
-          : Math.min(100, Math.round(((mentor.profile.rating || 0) / 5) * 85));
-
-      return {
-        mentor,
-        matchScore,
-        matchingSkills: allMatching.length > 0 ? allMatching : mentor.skills.slice(0, 3),
-        matchPercentage,
-      };
-    })
-    .filter((rec) => {
-      if (learnerSkillsSet.size === 0) return true;
-      return rec.matchingSkills.length > 0 && rec.matchPercentage > 0;
-    })
-    .sort((a, b) => {
-      const aUnavailable = a.mentor.profile.availability === 'unavailable';
-      const bUnavailable = b.mentor.profile.availability === 'unavailable';
-      if (aUnavailable !== bUnavailable) return aUnavailable ? 1 : -1;
-      return b.matchScore - a.matchScore;
-    });
-
-  return recommendations;
+  return {
+    profileComplete: result.profile_complete,
+    recommendations: result.recommendations.map((row) => ({
+      mentor: { user: mapMentorUser(row), profile: mapProfile(row), skills: row.skills },
+      matchScore: row.match_score,
+      matchingSkills: row.matching_skills,
+      relatedMatchingSkills: row.related_matching_skills,
+      matchPercentage: row.match_percentage,
+    })),
+  };
 }

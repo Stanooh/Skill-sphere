@@ -29,6 +29,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { getErrorMessage } from '@/lib/network';
 import { Avatar } from '@/components/ui/Avatar';
+import { LearnerDashboardShell, type DashboardNavItem } from '@/components/layout/LearnerDashboardShell';
 import {
   getNotifications,
   getNotificationHref,
@@ -39,27 +40,28 @@ import {
 import type { Notification } from '@/types';
 import { useState } from 'react';
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: ReactNode;
-}
+const learnerLinks = {
+  dashboard: { to: '/learner', label: 'Dashboard', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
+  messages: { to: '/learner/messages', label: 'Messages', icon: <MessageSquare className="w-[18px] h-[18px]" /> },
+  mentors: { to: '/learner/mentors', label: 'Find Mentors', icon: <Compass className="w-[18px] h-[18px]" /> },
+  saved: { to: '/learner/saved', label: 'Saved Mentors', icon: <Bookmark className="w-[18px] h-[18px]" /> },
+  sessions: { to: '/learner/sessions', label: 'My Sessions', icon: <CalendarDays className="w-[18px] h-[18px]" /> },
+  workshops: { to: '/learner/workshops', label: 'Workshops', icon: <BookOpen className="w-[18px] h-[18px]" /> },
+  advisor: { to: '/learner/career-advisor', label: 'Career Advisor', icon: <Sparkles className="w-[18px] h-[18px]" /> },
+  roadmap: { to: '/learner/roadmap', label: 'Learning Roadmap', icon: <GraduationCap className="w-[18px] h-[18px]" /> },
+  generator: { to: '/learner/roadmap/create', label: 'AI Roadmap Generator', icon: <Wand2 className="w-[18px] h-[18px]" /> },
+  progress: { to: '/learner/progress', label: 'My Progress', icon: <BarChart3 className="w-[18px] h-[18px]" /> },
+  profile: { to: '/learner/profile', label: 'My Profile', icon: <UserCircle className="w-[18px] h-[18px]" /> },
+} satisfies Record<string, DashboardNavItem>;
 
-const learnerNav: NavItem[] = [
-  { to: '/learner', label: 'Dashboard', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
-  { to: '/learner/messages', label: 'Messages', icon: <MessageSquare className="w-[18px] h-[18px]" /> },
-  { to: '/learner/mentors', label: 'Find Mentors', icon: <Compass className="w-[18px] h-[18px]" /> },
-  { to: '/learner/saved', label: 'Saved Mentors', icon: <Bookmark className="w-[18px] h-[18px]" /> },
-  { to: '/learner/sessions', label: 'My Sessions', icon: <CalendarDays className="w-[18px] h-[18px]" /> },
-  { to: '/learner/workshops', label: 'Workshops', icon: <BookOpen className="w-[18px] h-[18px]" /> },
-  { to: '/learner/career-advisor', label: 'Career Advisor', icon: <Sparkles className="w-[18px] h-[18px]" /> },
-  { to: '/learner/roadmap', label: 'Learning Roadmap', icon: <GraduationCap className="w-[18px] h-[18px]" /> },
-  { to: '/learner/roadmap/create', label: 'AI Roadmap Generator', icon: <Wand2 className="w-[18px] h-[18px]" /> },
-  { to: '/learner/progress', label: 'My Progress', icon: <BarChart3 className="w-[18px] h-[18px]" /> },
-  { to: '/learner/profile', label: 'My Profile', icon: <UserCircle className="w-[18px] h-[18px]" /> },
+const learnerNav = Object.values(learnerLinks);
+const learnerNavGroups = [
+  { label: 'Overview', items: [learnerLinks.dashboard] },
+  { label: 'Learning', items: [learnerLinks.roadmap, learnerLinks.progress, learnerLinks.workshops, learnerLinks.advisor, learnerLinks.generator] },
+  { label: 'Mentorship', items: [learnerLinks.mentors, learnerLinks.saved, learnerLinks.sessions, learnerLinks.messages] },
 ];
 
-const mentorNav: NavItem[] = [
+const mentorNav: DashboardNavItem[] = [
   { to: '/mentor', label: 'Dashboard', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
   { to: '/mentor/messages', label: 'Messages', icon: <MessageSquare className="w-[18px] h-[18px]" /> },
   { to: '/mentor/requests', label: 'Mentorship Requests', icon: <ClipboardList className="w-[18px] h-[18px]" /> },
@@ -69,7 +71,7 @@ const mentorNav: NavItem[] = [
   { to: '/mentor/profile', label: 'My Profile', icon: <UserCircle className="w-[18px] h-[18px]" /> },
 ];
 
-const adminNav: NavItem[] = [
+const adminNav: DashboardNavItem[] = [
   { to: '/admin/dashboard', label: 'Overview', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
   { to: '/admin/verification', label: 'Mentor Verification', icon: <ShieldCheck className="w-[18px] h-[18px]" /> },
   { to: '/admin/users', label: 'User Management', icon: <Users className="w-[18px] h-[18px]" /> },
@@ -79,11 +81,11 @@ const adminNav: NavItem[] = [
   { to: '/admin/settings', label: 'Settings', icon: <Shield className="w-[18px] h-[18px]" /> },
 ];
 
-const restrictedNav: NavItem[] = [
+const restrictedNav: DashboardNavItem[] = [
   { to: '/mentor/account', label: 'Profile', icon: <UserCircle className="w-[18px] h-[18px]" /> },
 ];
 
-function getNavItems(role: string): NavItem[] {
+function getNavItems(role: string): DashboardNavItem[] {
   if (role === 'learner') return learnerNav;
   if (role === 'mentor') return mentorNav;
   return adminNav;
@@ -93,7 +95,14 @@ function isNavRouteMatch(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
-export function DashboardLayout({ children, title, restricted = false }: { children: ReactNode; title?: string; restricted?: boolean }) {
+interface DashboardLayoutProps {
+  children: ReactNode;
+  title?: string;
+  restricted?: boolean;
+  variant?: 'learner-dashboard';
+}
+
+export function DashboardLayout({ children, title, restricted = false, variant }: DashboardLayoutProps) {
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
@@ -124,6 +133,7 @@ export function DashboardLayout({ children, title, restricted = false }: { child
   const roleLabel = user?.role === 'learner' ? 'Learner' : user?.role === 'mentor' ? 'Mentor' : 'Admin';
   const roleBase = user?.role === 'learner' ? '/learner' : user?.role === 'mentor' ? '/mentor' : '/admin/dashboard';
   const profileHref = restricted ? '/mentor/account' : user?.role === 'admin' ? '/admin/settings' : `${roleBase}/profile`;
+  const showLearnerDashboard = variant === 'learner-dashboard' && user?.role === 'learner' && !restricted;
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -148,11 +158,11 @@ export function DashboardLayout({ children, title, restricted = false }: { child
     };
   }, [user]);
 
-  // Close notification dropdown on outside click/touch or Escape key
+  // The learner dashboard popover handles its own dismissal.
   const closeNotif = useCallback(() => setNotifOpenPath(null), []);
 
   useEffect(() => {
-    if (!notifOpen) return;
+    if (!notifOpen || showLearnerDashboard) return;
 
     const handlePointerDown = (e: MouseEvent | TouchEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
@@ -171,7 +181,12 @@ export function DashboardLayout({ children, title, restricted = false }: { child
       document.removeEventListener('touchstart', handlePointerDown);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [notifOpen, closeNotif]);
+  }, [notifOpen, closeNotif, showLearnerDashboard]);
+
+  const handleMobileOpenChange = useCallback((open: boolean) => {
+    if (open) closeNotif();
+    setMobileOpen(open);
+  }, [closeNotif, setMobileOpen]);
 
   const handleLogout = async () => {
     setNotifOpenPath(null);
@@ -184,10 +199,9 @@ export function DashboardLayout({ children, title, restricted = false }: { child
     }
   };
 
-  const handleNotifClick = () => {
-    setMobileOpenPath(null);
-    const willOpen = !notifOpen;
-    setNotifOpenPath(willOpen ? pathname : null);
+  const handleNotificationOpenChange = (open: boolean) => {
+    if (open || !showLearnerDashboard) setMobileOpenPath(null);
+    setNotifOpenPath(open ? pathname : null);
   };
 
   const handleMarkAllRead = () => {
@@ -198,6 +212,46 @@ export function DashboardLayout({ children, title, restricted = false }: { child
       setNotificationError(getErrorMessage(error, 'Could not update notifications. Open the inbox to retry.'));
     });
   };
+
+  const handleOpenNotification = async (notification: Notification) => {
+    if (!notification.read && user) {
+      try {
+        await markNotificationRead(user.id, notification.id);
+      } catch (error) {
+        setNotificationError(getErrorMessage(error, 'Could not update this notification. Open the inbox to retry.'));
+        return;
+      }
+      setNotifications((current) => current.map((item) => (item.id === notification.id ? { ...item, read: true } : item)));
+    }
+    closeNotif();
+    if (user) router.push(getNotificationHref(notification, user.role));
+  };
+
+  if (showLearnerDashboard) {
+    return (
+      <LearnerDashboardShell
+        title={title}
+        user={user}
+        navGroups={learnerNavGroups}
+        activeNavPath={activeNavPath}
+        profileHref={profileHref}
+        mobileOpen={mobileOpen}
+        onMobileOpenChange={handleMobileOpenChange}
+        onLogout={handleLogout}
+        notificationPanel={{
+          open: notifOpen,
+          onOpenChange: handleNotificationOpenChange,
+          rows: notifications,
+          unreadCount,
+          error: notificationError,
+          onMarkAllRead: handleMarkAllRead,
+          onSelect: handleOpenNotification,
+        }}
+      >
+        {children}
+      </LearnerDashboardShell>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-ink-50 flex">
@@ -276,7 +330,7 @@ export function DashboardLayout({ children, title, restricted = false }: { child
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={handleNotifClick}
+                onClick={() => handleNotificationOpenChange(!notifOpen)}
                 aria-expanded={notifOpen}
                 aria-haspopup="dialog"
                 aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
@@ -334,21 +388,7 @@ export function DashboardLayout({ children, title, restricted = false }: { child
                         <button
                           key={n.id}
                           type="button"
-                          onClick={async () => {
-                            if (!n.read && user) {
-                              try {
-                                await markNotificationRead(user.id, n.id);
-                              } catch (error) {
-                                setNotificationError(getErrorMessage(error, 'Could not update this notification. Open the inbox to retry.'));
-                                return;
-                              }
-                              setNotifications((current) => current.map((item) => item.id === n.id ? { ...item, read: true } : item));
-                            }
-                            closeNotif();
-                            if (user) {
-                              router.push(getNotificationHref(n, user.role));
-                            }
-                          }}
+                          onClick={() => void handleOpenNotification(n)}
                           className={`w-full px-4 py-3 border-b border-ink-100 last:border-b-0 hover:bg-ink-100 text-left transition-colors ${
                             n.read ? '' : 'bg-brand-500/10'
                           }`}
