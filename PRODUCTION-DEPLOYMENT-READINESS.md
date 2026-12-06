@@ -1,10 +1,14 @@
 ﻿# SkillSphere production deployment
 
-## Linked production status on 2026-12-02
+## Linked production status snapshot on 2026-12-02
 
-The linked production project is `cvajffkwidhgmguzzzee`. Its migration ledger contains 33 versions through `20261201000002`, including the eight November 30 and December 1 stabilization migrations and `20261125000007_mentor_view_requesting_learners.sql`. Git still lists the learner-visibility file as untracked. Include that exact SQL file with the release so the repository can reproduce the applied history.
+The linked production project is `cvajffkwidhgmguzzzee`. At this snapshot, its migration ledger contained 33 versions through `20261201000002`, including the eight November 30 and December 1 stabilization migrations and `20261125000007_mentor_view_requesting_learners.sql`. This is a historical status only; it does not establish the current remote ledger.
 
-The read-only inspection confirmed the applied authorization policies, the public talent RPC, the workshop registration RPC and RLS on every ordinary public table. It found zero workshop count discrepancies and zero accepted recommendations. The four December 2 migrations below are prepared for deployment. Rehearse them in staging before release.
+The read-only inspection confirmed the applied authorization policies, the public talent RPC, the workshop registration RPC and RLS on every ordinary public table. It found zero workshop count discrepancies and zero accepted recommendations. Later repository migrations were added after this snapshot; refresh the remote ledger before preparing or applying a release.
+
+## Current staging validation status on 2026-12-06
+
+The repository migration `20261206000001_recommendation_publication_hardening.sql` has not been applied or validated against a staging database. The linked Supabase CLI project and authorized project listing exposed only `Skillsphere` (`cvajffkwidhgmguzzzee`), which is the production project above. Do not use it for staging validation or apply the migration until an authorized staging project reference is available and confirmed.
 
 ## Migration dependencies
 
@@ -28,12 +32,16 @@ The read-only inspection confirmed the applied authorization policies, the publi
 | 20261202000001 | Restricts registered learners' access to workshop meeting links to published and completed workshops. Organizers and admins retain access through the RPC. |
 | 20261202000002 | Introduces `reply_to_employer_contact_request` with a per-send operation ID. The transaction records the reply, any in-app message, and the operation ID together. Direct status changes can close an inquiry. |
 | 20261202000003 | Replaces table-wide review reads with a field projection and validates optional booking references at insert. Existing references remain available to the database. |
+| 20261202000004 | Adds private mentor-certification evidence and validated, role-checked operations for attaching, removing and reviewing documents. |
+| 20261202000005 | Adds complete-recommendation validation, a consent-aware public talent projection, and a learner RPC that can accept a current recommendation revision and opt into discovery atomically. |
+| 20261206000000 | Adds the learner-facing mentor recommendation projection; it does not change recommendation publication. |
+| 20261206000001 | Routes mentor recommendation submissions through an authorized, idempotent database function, prevents direct inserts, notifies learners of edited revisions, and publishes participant-scoped recommendation changes to Realtime. |
 
-The pending migrations change Data API permissions. Older clients that update consent or reply fields directly, or request every review column, will receive permission errors. Prepare the matching frontend deployment before the migration window, promote it immediately after the database update, and have users reload after rollout.
+These later migrations change Data API permissions and function availability. In particular, the current client calls the four-argument `respond_to_student_recommendation` function from `20261202000005`; the historical ledger snapshot above predates it. Older clients that update consent or reply fields directly, request every review column, or insert recommendation rows directly will receive permission errors. Prepare the matching frontend deployment before the migration window, promote it immediately after the database update, and have users reload after rollout.
 
 ## Release sequence
 
-1. Build a release containing the 33 applied migration files, the four pending files and the matching application changes. Keep local test credentials, environment files and local build output out of the release. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SITE_URL` for the target at build time. Configure the canonical Auth callback URL in Supabase. For the AI features, keep `GEMINI_API_KEY` server-side and set `GEMINI_MODEL` there if the target needs a specific model. This release adds no environment variables.
+1. Build a release containing the complete checked-in migration history and matching application changes. Do not rely on the historical “33 applied / four pending” count below; verify the current remote ledger first. Keep local test credentials, environment files and local build output out of the release. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SITE_URL` for the target at build time. Configure the canonical Auth callback URL in Supabase. For the AI features, keep `GEMINI_API_KEY` server-side and set `GEMINI_MODEL` there if the target needs a specific model. This release adds no environment variables.
 2. Take a restorable database backup and preserve Storage objects. Rehearse on an isolated restore containing representative accounts, sessions, accepted recommendations, workshop registrations and roadmaps. Check foreign keys, unique constraints, grants, policies and function definitions. Capture row counts and IDs needed to verify preservation.
 3. Recheck the exact target and pending versions. The following commands use the project's Supabase CLI 3.x from the repository root.
 
@@ -42,7 +50,7 @@ The pending migrations change Data API permissions. Older clients that update co
    npx --no-install supabase db query --remote=cvajffkwidhgmguzzzee --read-only "SELECT w.id, w.capacity, w.registered_count, count(r.id) AS registrations FROM public.workshops w LEFT JOIN public.workshop_registrations r ON r.workshop_id=w.id GROUP BY w.id HAVING w.registered_count <> count(r.id) OR w.registered_count > w.capacity"
    ```
 
-   Expect only the following files, in this order. Investigate any missing historical file, extra version, policy drift or workshop count discrepancy before applying. The December 2 migrations retain existing records and decisions.
+   The following four files were the pending set at the recorded snapshot only. Reconcile the current command output against every checked-in migration, including `20261202000004` through `20261202000005` and `20261206000000` through `20261206000001`. Investigate any missing historical file, extra version, policy drift or workshop count discrepancy before applying. Apply only migrations confirmed pending, in timestamp order, after staging rehearsal.
 
    1. `20261202000000_recommendation_consent_revision.sql`
    2. `20261202000001_workshop_join_link_visibility.sql`
@@ -55,7 +63,7 @@ The pending migrations change Data API permissions. Older clients that update co
    npx --no-install supabase migration list --remote=cvajffkwidhgmguzzzee
    ```
 
-5. Compare preserved row counts and identifiers. The following read-only reconciliation should return zero rows. Confirm PostgREST has loaded `respond_to_student_recommendation`, `reply_to_employer_contact_request` and the replacement `workshop_join_links`.
+5. Compare preserved row counts and identifiers. The following read-only reconciliation should return zero rows. Confirm PostgREST has loaded `submit_student_recommendation`, the four-argument `respond_to_student_recommendation`, `list_public_talent`, `reply_to_employer_contact_request` and the replacement `workshop_join_links`.
 
    ```sql
    SELECT w.id, w.registered_count, count(r.id) AS actual
@@ -71,7 +79,7 @@ The pending migrations change Data API permissions. Older clients that update co
 
 Use a disposable Supabase project with its own project ID, ports and workdir. Set `SKILLSPHERE_TEST_URL`, `SKILLSPHERE_TEST_ANON_KEY` and `SKILLSPHERE_TEST_SERVICE_KEY` from **that local project's** status. Set `SKILLSPHERE_TEST_STATE` to a new file outside the repo. It contains generated account credentials.
 
-- Run `node supabase/tests/stabilization.mjs prepare` to create isolated mentor, learner and admin fixtures and a workshop with 19 reservations. To exercise the upgrade from the linked production version, prepare on `20261201000002`, then apply the four pending migrations in the isolated project.
+- Run `node supabase/tests/stabilization.mjs prepare` to create isolated mentor, learner and admin fixtures and a workshop with 19 reservations. To exercise the upgrade from the recorded production snapshot, prepare on `20261201000002`, then apply every later migration in timestamp order in the isolated project.
 - Run `node supabase/tests/stabilization.mjs verify` once per fixture. It tests actual Auth sign-ins, persistence, public projections, authorization, the last-seat race, cancellation, reviews, notifications, messages, settings and AI quotas.
 - Run `supabase/tests/security_hardening.sql` with local psql and `ON_ERROR_STOP`. It rolls back its fixtures. For `node supabase/tests/storage_api.mjs`, also set `SUPABASE_URL` and `SUPABASE_ANON_KEY` to the local instance. The isolated Auth configuration must allow confirmed local test signups.
 - Run `npm run lint`, `npm run typecheck` and `npm run build`. For browser tests, build and serve with both public Supabase variables pointing at the local project. Set `SKILLSPHERE_TEST_APP` to that loopback app, and install Playwright Core and Chromium in a test environment. `SKILLSPHERE_PLAYWRIGHT` can point at its `index.mjs`, and `SKILLSPHERE_CHROMIUM` can select a browser executable.

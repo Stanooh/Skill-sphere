@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Image from 'next/image';
 import { Download, Eye } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +15,7 @@ export function CertificationEvidence({ certification, children }: {
   children?: ReactNode;
 }) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewDimensions, setPreviewDimensions] = useState<{ width: number; height: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestPending = useRef(false);
@@ -36,6 +38,7 @@ export function CertificationEvidence({ certification, children }: {
       if (!mounted.current) return;
       const url = URL.createObjectURL(file);
       if (action === 'preview') {
+        setPreviewDimensions(null);
         setPreviewUrl(url);
       } else {
         const link = document.createElement('a');
@@ -107,7 +110,22 @@ export function CertificationEvidence({ certification, children }: {
         </div>
       ) : (
         // The authenticated download is a local blob URL.
-        <img src={previewUrl} alt={'Certificate for ' + certification.name} className="max-h-[32rem] max-w-full rounded-lg object-contain" />
+        <Image
+          src={previewUrl}
+          alt={'Certificate for ' + certification.name}
+          width={previewDimensions?.width ?? 1}
+          height={previewDimensions?.height ?? 1}
+          unoptimized
+          onLoad={({ currentTarget }) => {
+            const { naturalWidth, naturalHeight } = currentTarget;
+            setPreviewDimensions((current) => (
+              current?.width === naturalWidth && current.height === naturalHeight
+                ? current
+                : { width: naturalWidth, height: naturalHeight }
+            ));
+          }}
+          className="h-auto w-auto max-h-[32rem] max-w-full rounded-lg object-contain"
+        />
       ))}
       {children}
     </article>

@@ -483,6 +483,7 @@ export interface StudentRecommendation {
   careerAreas: string[];
   recommendation: string;
   studentApprovalStatus: RecommendationApprovalStatus;
+  adminAction?: 'none' | 'endorsed' | 'hidden' | 'flagged';
   createdAt: string;
   updatedAt: string;
 }

@@ -98,9 +98,23 @@ async function verify() {
   }
   assert.equal(ok(await admin.from('admin_action_logs').select('id').eq('target_id', moderated.id), 'moderation audit').length, 1);
   console.log('PASS session participants, ownership, decisions, consent and attributed admin moderation');
-  const newRec = () => mentor.from('student_recommendations').insert({ mentor_id: state.mentor.id, student_id: state.learner.id,
-    recommendation: 'Demonstrated careful reasoning and clear communication.', strengths: ['Reasoning'] }).select().single();
+  const newRec = () => mentor.rpc('submit_student_recommendation', {
+    p_student_id: state.learner.id,
+    p_strengths: ['Reasoning'],
+    p_technical_skills: [],
+    p_communication_assessment: '',
+    p_problem_solving_assessment: '',
+    p_achievements: [],
+    p_career_areas: ['Software Engineer'],
+    p_recommendation: 'Demonstrated careful reasoning and clear communication.',
+  }).single();
   const rec = ok(await newRec(), 'write recommendation');
+  assert.equal(ok(await newRec(), 'idempotent recommendation retry').id, rec.id);
+  denied(await mentor.from('student_recommendations').insert({
+    mentor_id: state.mentor.id, student_id: state.learner.id,
+    recommendation: 'Direct writes must use the authorized submission function.',
+    strengths: ['Reasoning'], career_areas: ['Software Engineer'],
+  }), 'direct recommendation insert');
   const update = (db, values) => db.from('student_recommendations').update(values).eq('id', rec.id).select().single();
   const respond = (decision, updatedAt) => learner.rpc('respond_to_student_recommendation', {
     p_recommendation_id: rec.id, p_decision: decision, p_expected_updated_at: updatedAt,
@@ -146,6 +160,10 @@ async function verify() {
   const beforeEdit = ok(await learner.from('student_recommendations').select('updated_at').eq('id', rec.id).single(), 'read reviewed revision');
   const updated = ok(await update(mentor, { recommendation: 'Edited and persisted endorsement from the assigned mentor.' }), 'mentor edit');
   assert.equal(updated.student_approval_status, 'pending');
+  const recommendationNotices = ok(await learner.from('notifications').select('event_key')
+    .eq('related_entity_id', rec.id).eq('notification_type', 'recommendation_received'), 'revision notifications');
+  assert.equal(recommendationNotices.length, 2);
+  assert.notEqual(recommendationNotices[0].event_key, recommendationNotices[1].event_key);
   assert.equal(ok(await respond('accepted', beforeEdit.updated_at), 'stale consent leaves the new version pending'), null);
   assert.equal((await listing(anon)).length, 0);
   ok(await mentor.auth.signOut(), 'mentor sign out');
@@ -153,7 +171,16 @@ async function verify() {
   assert.equal(ok(await freshMentor.from('student_recommendations').select('recommendation').eq('id', rec.id).single(), 'read after sign in').recommendation, updated.recommendation);
   denied(await learner.rpc('admin_remove_recommendation', { p_id: rec.id, p_note: 'test' }), 'nonadmin deletion');
   ok(await freshMentor.from('student_recommendations').delete().eq('id', rec.id).select('id').single(), 'mentor withdraw');
-  const removed = ok(await freshMentor.from('student_recommendations').insert({ mentor_id: state.mentor.id, student_id: state.learner.id, recommendation: 'Administrative review' }).select().single(), 'second recommendation');
+  const removed = ok(await freshMentor.rpc('submit_student_recommendation', {
+    p_student_id: state.learner.id,
+    p_strengths: ['Reasoning'],
+    p_technical_skills: [],
+    p_communication_assessment: '',
+    p_problem_solving_assessment: '',
+    p_achievements: [],
+    p_career_areas: ['Software Engineer'],
+    p_recommendation: 'Administrative review of demonstrated skill.',
+  }).single(), 'second recommendation');
   ok(await admin.rpc('admin_remove_recommendation', { p_id: removed.id, p_note: 'Test review' }), 'admin removal');
   assert.equal(ok(await admin.from('admin_action_logs').select('id').eq('target_id', removed.id), 'moderation log').length, 1);
   assert.equal(ok(await freshMentor.from('student_recommendations').select('id').in('id', [rec.id, removed.id]), 'persisted removals').length, 0);

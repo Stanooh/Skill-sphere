@@ -44,34 +44,51 @@ export function MentorRatingSection({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const [revs, summ, elig] = await Promise.all([
-        getMentorReviews(mentorId),
-        getMentorRatingSummary(mentorId),
-        checkRatingEligibility(mentorId, user?.id),
-      ]);
-      if (signal?.aborted) return;
+  const fetchData = useCallback(async () => {
+    const [revs, summ, elig] = await Promise.all([
+      getMentorReviews(mentorId),
+      getMentorRatingSummary(mentorId),
+      checkRatingEligibility(mentorId, user?.id),
+    ]);
+    return { revs, summ, elig };
+  }, [mentorId, user]);
 
-      setReviews(revs);
-      setSummary(summ);
-      setEligibility(elig);
-      onRatingUpdated?.(summ);
-      setRating(elig.existingReview?.rating ?? 5);
-      setReviewText(elig.existingReview?.review ?? '');
+  const applyData = useCallback((data: Awaited<ReturnType<typeof fetchData>>) => {
+    setReviews(data.revs);
+    setSummary(data.summ);
+    setEligibility(data.elig);
+    onRatingUpdated?.(data.summ);
+    setRating(data.elig.existingReview?.rating ?? 5);
+    setReviewText(data.elig.existingReview?.review ?? '');
+  }, [onRatingUpdated]);
+
+  const loadData = useCallback(async () => {
+    try {
+      applyData(await fetchData());
       setLoadError(false);
     } catch {
-      if (!signal?.aborted) setLoadError(true);
+      setLoadError(true);
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      setLoading(false);
     }
-  }, [mentorId, user?.id, onRatingUpdated]);
+  }, [applyData, fetchData]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadData(controller.signal);
+    void fetchData()
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        applyData(data);
+        setLoadError(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
-  }, [loadData]);
+  }, [applyData, fetchData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

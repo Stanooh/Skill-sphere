@@ -32,6 +32,7 @@ function mapRec(row: DbRecommendation): StudentRecommendation {
     careerAreas: row.career_areas ?? [],
     recommendation: row.recommendation,
     studentApprovalStatus: row.student_approval_status,
+    adminAction: row.admin_action,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -59,10 +60,19 @@ export const fetchRecommendationsForMentor = (id: string) => listRecommendations
 export const fetchRecommendationsForStudent = (id: string) => listRecommendations('student_id', id);
 export const fetchAllRecommendations = () => listRecommendations();
 
-export async function createRecommendation(data: RecommendationContent & { mentorId: string; studentId: string }) {
-  const { data: row, error } = await createClient().from('student_recommendations')
-    .insert({ mentor_id: data.mentorId, student_id: data.studentId, ...contentValues(data) }).select('*').single();
+export async function createRecommendation(data: RecommendationContent & { studentId: string }) {
+  const { data: row, error } = await createClient().rpc('submit_student_recommendation', {
+    p_student_id: data.studentId,
+    p_strengths: data.strengths,
+    p_technical_skills: data.technicalSkills,
+    p_communication_assessment: data.communicationAssessment,
+    p_problem_solving_assessment: data.problemSolvingAssessment,
+    p_achievements: data.achievements,
+    p_career_areas: data.careerAreas,
+    p_recommendation: data.recommendation,
+  }).maybeSingle<DbRecommendation>();
   if (error) throw new Error(getErrorMessage(error, 'Could not create the recommendation.'));
+  if (!row) throw new Error('The recommendation was not saved. Please try again.');
   return mapRec(row);
 }
 

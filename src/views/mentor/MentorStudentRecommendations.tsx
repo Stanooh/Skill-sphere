@@ -6,6 +6,7 @@ import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Avatar } from '@/components/ui/Avatar';
+import { Badge } from '@/components/ui/Badge';
 import {
   Search,
   Users,
@@ -35,11 +36,24 @@ interface MentoredStudent {
   userId: string;
   name: string;
   avatar: string | null;
-  profile: Pick<LearnerProfile, 'bio' | 'location' | 'learningGoal' | 'skillLevels'>;
+  profile: Pick<LearnerProfile, 'bio' | 'location' | 'learningGoal' | 'skillLevels' | 'profileComplete' | 'employerVisibility'>;
   skills: Skill[];
   completedSessionsCount: number;
   hasRecommendation: boolean;
   existingRec: StudentRecommendation | undefined;
+}
+
+function getDiscoveryStatus(
+  recommendation: StudentRecommendation,
+  student?: MentoredStudent,
+): { label: string; variant: 'green' | 'amber' | 'gray' | 'red' } {
+  if (recommendation.adminAction === 'hidden') return { label: 'Hidden by admin', variant: 'red' };
+  if (recommendation.studentApprovalStatus === 'pending') return { label: 'Awaiting learner consent', variant: 'amber' };
+  if (recommendation.studentApprovalStatus === 'declined') return { label: 'Declined by learner', variant: 'gray' };
+  if (!student) return { label: 'Eligibility unavailable', variant: 'gray' };
+  if (!student.profile.profileComplete) return { label: 'Profile incomplete', variant: 'amber' };
+  if (!student.profile.employerVisibility) return { label: 'Learner opted out', variant: 'gray' };
+  return { label: 'Discoverable on Find Talents', variant: 'green' };
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -86,7 +100,7 @@ async function fetchMentoredStudents(mentorId: string, recs: StudentRecommendati
   const learnerIds = [...new Set(sessions.map((s) => s.learner_id))];
   const [identities, details, catalogue] = await Promise.all([
     supabase.from('profiles').select('id,full_name,avatar_url').in('id', learnerIds),
-    supabase.from('learner_profiles').select('user_id,bio,location,learning_goal,skill_ids,skill_levels')
+    supabase.from('learner_profiles').select('user_id,bio,location,learning_goal,skill_ids,skill_levels,profile_complete,employer_visibility')
       .in('user_id', learnerIds),
     supabase.from('skills').select('id,name,category'),
   ]);
@@ -111,7 +125,14 @@ async function fetchMentoredStudents(mentorId: string, recs: StudentRecommendati
       userId: identity.id,
       name: identity.full_name || 'Learner',
       avatar: identity.avatar_url,
-      profile: { bio: learner?.bio ?? '', location: learner?.location ?? '', learningGoal: learner?.learning_goal ?? '', skillLevels },
+      profile: {
+        bio: learner?.bio ?? '',
+        location: learner?.location ?? '',
+        learningGoal: learner?.learning_goal ?? '',
+        skillLevels,
+        profileComplete: learner?.profile_complete === true,
+        employerVisibility: learner?.employer_visibility === true,
+      },
       skills,
       completedSessionsCount: sessions.filter((s) => s.learner_id === identity.id && s.status === 'completed').length,
       hasRecommendation: Boolean(existingRec),
@@ -209,7 +230,7 @@ function RecommendationForm({
     try {
       const saved = existingRec
         ? await updateRecommendation(existingRec.id, mentorId, payload, existingRec.updatedAt)
-        : await createRecommendation({ mentorId, studentId: student.userId, ...payload });
+        : await createRecommendation({ studentId: student.userId, ...payload });
       show(saved.studentApprovalStatus === 'pending'
         ? 'Recommendation submitted. The learner can approve it for Find Talents.'
         : 'Recommendation saved.', 'success');
@@ -461,6 +482,30 @@ export function MentorStudentRecommendations() {
           void loadData();
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'student_recommendations',
+          filter: `mentor_id=eq.${user.id}`,
+        },
+        () => {
+          void loadData();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'student_recommendations',
+          filter: `mentor_id=eq.${user.id}`,
+        },
+        () => {
+          void loadData();
+        }
+      )
       .subscribe(handleRealtimeStatus);
 
     return () => {
@@ -662,6 +707,7 @@ export function MentorStudentRecommendations() {
             myRecs.map((rec: StudentRecommendation) => {
               const studentObj = students.find((st) => st.userId === rec.studentId);
               const studentName = studentObj?.name ?? 'Student';
+              const discoveryStatus = getDiscoveryStatus(rec, studentObj);
               return (
                 <div key={rec.id} className="card p-5 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-ink-100">
@@ -675,20 +721,17 @@ export function MentorStudentRecommendations() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {rec.studentApprovalStatus === 'accepted' && (
-                        <span className="badge bg-emerald-950 text-emerald-300 border border-emerald-800 text-xs">
-                          Learner Consent Received
-                        </span>
-                      )}
-                      {rec.studentApprovalStatus === 'declined' && (
-                        <span className="badge bg-ink-100 text-ink-400 text-xs">Declined by Student</span>
-                      )}
-                      {rec.studentApprovalStatus === 'pending' && (
-                        <span className="badge bg-amber-950 text-amber-300 border border-amber-800 text-xs">
-                          Pending Student Review
-                        </span>
-                      )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={
+                        rec.studentApprovalStatus === 'accepted' ? 'green'
+                          : rec.studentApprovalStatus === 'pending' ? 'amber' : 'gray'
+                      }>
+                        {rec.studentApprovalStatus === 'accepted' ? 'Learner consent received'
+                          : rec.studentApprovalStatus === 'pending' ? 'Pending learner review' : 'Declined by learner'}
+                      </Badge>
+                      <Badge variant={discoveryStatus.variant}>
+                        {discoveryStatus.label}
+                      </Badge>
 
                       <Button
                         size="sm"
