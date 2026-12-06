@@ -149,17 +149,16 @@ export function AdminVerificationPage() {
 
   return (
     <DashboardLayout>
-      <PageHeader title="Verification review" description="Review mentor applications, verify competency, and approve qualified candidates." />
+      <PageHeader title="Mentor verification" description="Review applications, validate evidence, and approve qualified candidates." />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="card mb-6 grid overflow-hidden divide-y divide-ink-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
         {stats.map((s) => (
-          <div className="card p-4" key={s.label}>
-            <p className="text-sm text-ink-400">{s.label}</p>
-            <p className="mt-1 text-2xl font-bold text-ink">{s.value}</p>
-            <Badge variant={s.variant}>{s.label}</Badge>
+          <div className="flex items-center justify-between gap-3 px-5 py-4" key={s.label}>
+            <dt><Badge variant={s.variant}>{s.label}</Badge></dt>
+            <dd className="text-2xl font-bold tabular-nums text-ink">{s.value}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
       {loading ? (
         <div className="flex items-center justify-center py-20">
@@ -170,15 +169,15 @@ export function AdminVerificationPage() {
           No mentor applications have been submitted yet.
         </div>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(17rem,0.78fr)_minmax(0,1.72fr)]">
           {/* Application list */}
           <section className="card overflow-hidden">
-            <div className="border-b border-ink-200 p-4 space-y-3">
+            <div className="space-y-3 border-b border-ink-200 bg-ink-50/60 p-4">
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" />
-                <input className="input pl-9" placeholder="Search applicant" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-300" aria-hidden="true" />
+                <input aria-label="Search applicants" className="input pl-9" placeholder="Search applicants" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
-              <select className="input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <select aria-label="Filter applications by status" className="input" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                 <option value="all">All applications</option>
                 <option value="pending_verification">Pending review</option>
                 <option value="verification_failed">Verification failed</option>
@@ -188,14 +187,16 @@ export function AdminVerificationPage() {
                 <option value="suspended">Suspended</option>
               </select>
             </div>
-            <div className="max-h-[650px] overflow-y-auto">
+            <div className="max-h-[min(70dvh,48rem)] overflow-y-auto">
               {filtered.length === 0 ? (
                 <div className="p-8 text-center text-sm text-ink-400">No applications match this filter.</div>
               ) : filtered.map((app) => (
                 <button
                   key={app.id}
+                  type="button"
                   onClick={() => setSelectedId(app.id)}
-                  className={`w-full border-b border-ink-200 p-4 text-left transition-colors hover:bg-ink-50 ${selected?.id === app.id ? 'bg-brand-900' : ''}`}
+                  aria-pressed={selected?.id === app.id}
+                  className={`w-full border-b border-ink-200 p-4 text-left outline-none transition-colors hover:bg-ink-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-800 ${selected?.id === app.id ? 'bg-brand-50' : ''}`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -220,7 +221,7 @@ export function AdminVerificationPage() {
           {selected ? (
             <section className="space-y-5">
               {/* Application header */}
-              <div className="card p-6">
+              <div className="card p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <p className="text-sm text-ink-400">Mentor application</p>

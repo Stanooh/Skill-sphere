@@ -29,6 +29,7 @@ interface LearnerDashboardShellProps {
   title?: string;
   workspaceLabel?: string;
   navigationLabel?: string;
+  accountLabel?: string;
   user: User;
   navGroups: { label: string; items: DashboardNavItem[] }[];
   activeNavPath?: string;
@@ -43,12 +44,12 @@ interface LearnerDashboardShellProps {
 const controlClass = 'rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-800';
 const iconButtonClass = `${controlClass} inline-flex h-11 w-11 shrink-0 items-center justify-center text-ink-400 hover:bg-ink-100 hover:text-ink motion-safe:transition-colors`;
 
-interface LearnerSidebarProps extends Pick<LearnerDashboardShellProps, 'user' | 'navGroups' | 'activeNavPath' | 'profileHref' | 'onLogout' | 'navigationLabel'> {
+interface LearnerSidebarProps extends Pick<LearnerDashboardShellProps, 'user' | 'navGroups' | 'activeNavPath' | 'profileHref' | 'onLogout' | 'navigationLabel' | 'accountLabel'> {
   onNavigate?: () => void;
   closeControl?: ReactNode;
 }
 
-function LearnerSidebar({ user, navGroups, activeNavPath, profileHref, onLogout, onNavigate, closeControl, navigationLabel }: LearnerSidebarProps) {
+function LearnerSidebar({ user, navGroups, activeNavPath, profileHref, onLogout, onNavigate, closeControl, navigationLabel, accountLabel }: LearnerSidebarProps) {
   return (
     <>
       <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-ink-200/80 px-4">
@@ -96,7 +97,7 @@ function LearnerSidebar({ user, navGroups, activeNavPath, profileHref, onLogout,
           href={profileHref}
           onClick={onNavigate}
           aria-current={activeNavPath === profileHref ? 'page' : undefined}
-          aria-label="My Profile"
+          aria-label={accountLabel}
           className={`${controlClass} flex min-w-0 items-center gap-2.5 px-2 py-2 hover:bg-ink-100 motion-safe:transition-colors`}
         >
           <Avatar src={user.avatar} name={user.name} size="sm" />
@@ -190,7 +191,7 @@ function LearnerNotifications({ open, onOpenChange, rows, unreadCount, error, on
 
 export function LearnerDashboardShell({
   title = 'Dashboard', workspaceLabel = 'Learner workspace', navigationLabel = 'Learner',
-  user, navGroups, activeNavPath, profileHref, mobileOpen,
+  accountLabel = 'My Profile', user, navGroups, activeNavPath, profileHref, mobileOpen,
   onMobileOpenChange, onLogout, notificationPanel, children,
 }: LearnerDashboardShellProps) {
   useEffect(() => {
@@ -246,7 +247,7 @@ export function LearnerDashboardShell({
 
             <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
               <LearnerNotifications {...notificationPanel} />
-              <Link href={profileHref} aria-label="My Profile" className={`${controlClass} inline-flex min-h-11 min-w-11 items-center justify-center gap-2 p-1 hover:bg-ink-100 motion-safe:transition-colors sm:pr-2`}>
+              <Link href={profileHref} aria-label={accountLabel} className={`${controlClass} inline-flex min-h-11 min-w-11 items-center justify-center gap-2 p-1 hover:bg-ink-100 motion-safe:transition-colors sm:pr-2`}>
                 <Avatar src={user.avatar} name={user.name} size="sm" className="ring-1 ring-ink-200" />
                 <span className="hidden max-w-28 truncate text-sm font-medium text-ink sm:block">{user.name.trim().split(/\s+/, 1)[0]}</span>
               </Link>

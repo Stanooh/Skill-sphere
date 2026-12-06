@@ -63,32 +63,35 @@ export function AdminLearnersPage() {
 
   return (
     <DashboardLayout>
-      <PageHeader title="Learner Talent Pool" description="Browse learner profiles and progress." />
+      <PageHeader title="Learner talent pool" description="Review learner goals, skills, profile readiness, and employer visibility." />
 
       {error && (
-        <div className="card p-5 border-l-4 border-red-500 mb-6 flex items-center gap-3">
+        <div className="card mb-5 flex items-center gap-3 border-red-800 p-4" role="alert">
           <AlertTriangle className="w-5 h-5 text-red-500 shrink-0" />
           <p className="text-sm text-ink-400">{error}</p>
           <Button variant="secondary" size="sm" className="ml-auto" onClick={() => setReloadKey((k) => k + 1)}>Retry</Button>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+      <div className="card mb-5 flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" aria-hidden="true" />
           <input
             className="input pl-10"
+            aria-label="Search learners by name, email, location, or goal"
             placeholder="Search by name, email, location, or goal…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="flex gap-1 bg-ink-50 rounded-lg p-1">
+        <div role="group" aria-label="Filter learners by employer visibility" className="flex gap-1 overflow-x-auto rounded-lg bg-ink-50 p-1">
           {(['all', 'visible', 'hidden'] as const).map((v) => (
             <button
               key={v}
+              type="button"
               onClick={() => setVisibilityFilter(v)}
-              className={`px-4 py-2 rounded-md text-sm font-medium capitalize transition-colors ${visibilityFilter === v ? 'bg-white text-ink shadow-sm' : 'text-ink-400'}`}
+              aria-pressed={visibilityFilter === v}
+              className={`min-h-10 shrink-0 rounded-md px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-800 ${visibilityFilter === v ? 'bg-ink-800 text-ink shadow-sm' : 'text-ink-400 hover:text-ink'}`}
             >
               {v === 'all' ? 'All' : v === 'visible' ? 'Talent Visible' : 'Private'}
             </button>
@@ -97,8 +100,8 @@ export function AdminLearnersPage() {
       </div>
 
       {loading ? (
-        <div className="card p-12 flex items-center justify-center text-ink-400">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading learners…
+        <div className="card flex min-h-48 items-center justify-center gap-2 p-8 text-ink-400" role="status">
+          <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading learners…
         </div>
       ) : filtered.length === 0 ? (
         <div className="card">
@@ -109,40 +112,41 @@ export function AdminLearnersPage() {
           />
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <>
+        <ul className="space-y-3 lg:hidden">
           {filtered.map((learner) => {
             const learnerSkills = learner.skillIds
               .map((id) => skillMap.get(id))
               .filter(Boolean) as string[];
 
             return (
-              <div key={learner.id} className="card p-5">
+              <li key={learner.id} className="card p-4 sm:p-5">
                 <div className="flex items-start gap-3 mb-4">
                   <Avatar src={learner.avatarUrl ?? undefined} name={learner.fullName ?? undefined} size="lg" />
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <h3 className="font-semibold text-ink truncate">{learner.fullName}</h3>
                     <p className="text-sm text-ink-400 truncate">{learner.education || 'No education listed'}</p>
                     {learner.location && (
-                      <p className="text-xs text-ink-400 flex items-center gap-1 mt-1">
-                        <MapPin className="w-3 h-3" /> {learner.location}
+                      <p className="mt-1 flex items-center gap-1 text-xs text-ink-400">
+                        <MapPin className="w-3 h-3" aria-hidden="true" /> {learner.location}
                       </p>
                     )}
                   </div>
-                  <div title={learner.employerVisibility ? 'Talent visible to employers' : 'Profile private'}>
-                    {learner.employerVisibility
-                      ? <Eye className="w-4 h-4 text-brand" />
-                      : <EyeOff className="w-4 h-4 text-ink-300" />}
+                  <div className="shrink-0">
+                    <Badge variant={learner.employerVisibility ? 'green' : 'gray'}>
+                      {learner.employerVisibility ? <><Eye className="h-3 w-3" aria-hidden="true" /> Public</> : <><EyeOff className="h-3 w-3" aria-hidden="true" /> Private</>}
+                    </Badge>
                   </div>
                 </div>
 
                 {learner.learningGoal && (
-                  <div className="bg-ink-50 rounded-lg px-3 py-2 mb-3">
+                  <div className="mb-3 rounded-lg bg-ink-50 px-3 py-2">
                     <p className="text-xs text-ink-400">Goal</p>
                     <p className="text-sm font-medium text-ink">{learner.learningGoal}</p>
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-1.5 mb-3">
+                <div className="mb-3 flex flex-wrap gap-1.5">
                   {learnerSkills.slice(0, 4).map((name) => (
                     <Badge key={name} variant="gray">{name}</Badge>
                   ))}
@@ -151,7 +155,7 @@ export function AdminLearnersPage() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-3 border-t border-ink-50 text-xs text-ink-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-200 pt-3 text-xs text-ink-400">
                   <span>
                     Profile:{' '}
                     <Badge variant={learner.profileComplete ? 'green' : 'amber'} className="text-[10px]">
@@ -160,10 +164,68 @@ export function AdminLearnersPage() {
                   </span>
                   <span>Joined {new Date(learner.createdAt).toLocaleDateString()}</span>
                 </div>
-              </div>
+              </li>
             );
           })}
+        </ul>
+
+        <div className="card hidden overflow-hidden lg:block">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full min-w-[72rem]">
+              <thead>
+                <tr className="border-b border-ink-200 bg-ink-50 text-left">
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-ink-400">Learner</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-ink-400">Learning goal</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-ink-400">Skills</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-ink-400">Employer visibility</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-ink-400">Profile</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-ink-400">Joined</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((learner) => {
+                  const skillNames = learner.skillIds
+                    .map((id) => skillMap.get(id))
+                    .filter((name): name is string => Boolean(name));
+                  return (
+                    <tr key={learner.id} className="border-b border-ink-100 last:border-0 hover:bg-ink-50/70">
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <Avatar src={learner.avatarUrl ?? undefined} name={learner.fullName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-ink">{learner.fullName}</p>
+                            <p className="truncate text-xs text-ink-400">{learner.email}</p>
+                            <p className="truncate text-xs text-ink-400">{learner.education || 'No education listed'}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="max-w-56 px-4 py-3 text-sm text-ink-400"><span className="line-clamp-2">{learner.learningGoal || '—'}</span></td>
+                      <td className="max-w-64 px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {skillNames.slice(0, 3).map((name) => <Badge key={name} variant="gray">{name}</Badge>)}
+                          {skillNames.length > 3 && <Badge variant="outline">+{skillNames.length - 3}</Badge>}
+                          {skillNames.length === 0 && <span className="text-xs text-ink-400">No skills listed</span>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={learner.employerVisibility ? 'green' : 'gray'}>
+                          {learner.employerVisibility ? 'Public' : 'Private'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={learner.profileComplete ? 'green' : 'amber'}>
+                          {learner.profileComplete ? 'Complete' : 'Incomplete'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right text-sm tabular-nums text-ink-400">{new Date(learner.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
+        </>
       )}
       {!loading && !error && (
         <p className="text-xs text-ink-400 mt-4 text-right">

@@ -81,10 +81,10 @@ export function AdminUsersPage() {
 
   return (
     <DashboardLayout>
-      <PageHeader title="User Management" description="View and manage all platform users." />
+      <PageHeader title="User management" description="Find accounts and review roles across the platform." />
 
       {error && (
-        <div className="card p-5 border-l-4 border-red-500 mb-6 flex items-center gap-3">
+        <div className="card mb-5 flex items-center gap-3 border-red-800 p-4" role="alert">
           <AlertTriangle className="w-5 h-5 text-red-500 shrink-0" />
           <div>
             <p className="font-semibold text-ink">Failed to load users</p>
@@ -96,22 +96,25 @@ export function AdminUsersPage() {
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+      <div className="card mb-5 flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" aria-hidden="true" />
           <input
             className="input pl-10"
+            aria-label="Search users by name, email, or role"
             placeholder="Search by name, email, or role…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="flex gap-1 bg-ink-50 rounded-lg p-1">
+        <div role="group" aria-label="Filter users by role" className="flex gap-1 overflow-x-auto rounded-lg bg-ink-50 p-1">
           {(['all', 'learner', 'mentor', 'admin'] as const).map((t) => (
             <button
               key={t}
+              type="button"
               onClick={() => setTab(t)}
-              className={`px-4 py-2 rounded-md text-sm font-medium capitalize transition-colors ${tab === t ? 'bg-white text-ink shadow-sm' : 'text-ink-400'}`}
+              aria-pressed={tab === t}
+              className={`min-h-10 shrink-0 rounded-md px-3 py-2 text-sm font-medium capitalize outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-800 ${tab === t ? 'bg-ink-800 text-ink shadow-sm' : 'text-ink-400 hover:text-ink'}`}
             >
               {t === 'all' ? 'All' : `${t}s`}
             </button>
@@ -120,19 +123,48 @@ export function AdminUsersPage() {
       </div>
 
       {loading ? (
-        <div className="card p-12 flex items-center justify-center text-ink-400">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading users…
+        <div className="card flex min-h-48 items-center justify-center gap-2 p-8 text-ink-400" role="status">
+          <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading users…
         </div>
       ) : filtered.length === 0 ? (
         <div className="card">
           <EmptyState icon={<Users className="w-6 h-6" />} title="No users found" description="Try a different search or filter." />
         </div>
       ) : (
-        <div className="card overflow-hidden">
-          <div className="overflow-x-auto scrollbar-thin">
-            <table className="w-full">
+        <>
+          <ul className="space-y-3 md:hidden">
+            {filtered.map((user) => (
+              <li key={user.id} className="card flex items-start gap-3 p-4">
+                <Avatar src={user.avatarUrl ?? undefined} name={user.fullName ?? user.email} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-ink">{user.fullName ?? '—'}</p>
+                  <p className="mt-0.5 break-all text-xs text-ink-400">{user.email}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Badge variant={user.role === 'admin' ? 'brand' : user.role === 'mentor' ? 'gray' : 'outline'}>
+                      {user.role}
+                    </Badge>
+                    <span className="text-xs text-ink-400">Joined {new Date(user.createdAt).toLocaleDateString()}</span>
+                  </div>
+                </div>
+                {user.role !== 'admin' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Remove ${user.fullName ?? user.email}`}
+                    onClick={() => setDeleteTarget({ id: user.id, name: user.fullName ?? user.email })}
+                    className="shrink-0 text-red-500 hover:bg-red-50"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="card hidden overflow-hidden md:block">
+            <div className="overflow-x-auto scrollbar-thin">
+              <table className="w-full min-w-[44rem]">
               <thead>
-                <tr className="border-b border-ink-100 bg-ink-50">
+                <tr className="border-b border-ink-200 bg-ink-50">
                   <th className="text-left text-xs font-semibold text-ink-400 uppercase tracking-wider px-4 py-3">User</th>
                   <th className="text-left text-xs font-semibold text-ink-400 uppercase tracking-wider px-4 py-3">Email</th>
                   <th className="text-left text-xs font-semibold text-ink-400 uppercase tracking-wider px-4 py-3">Role</th>
@@ -142,7 +174,7 @@ export function AdminUsersPage() {
               </thead>
               <tbody>
                 {filtered.map((u) => (
-                  <tr key={u.id} className="border-b border-ink-50 last:border-0 hover:bg-ink-50">
+                  <tr key={u.id} className="border-b border-ink-100 last:border-0 hover:bg-ink-50/70">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <Avatar src={u.avatarUrl ?? undefined} name={u.fullName ?? u.email} size="sm" />
@@ -163,10 +195,11 @@ export function AdminUsersPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`Remove ${u.fullName ?? u.email}`}
                           onClick={() => setDeleteTarget({ id: u.id, name: u.fullName ?? u.email })}
                           className="text-red-500 hover:bg-red-50"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </Button>
                       )}
                     </td>
@@ -174,11 +207,12 @@ export function AdminUsersPage() {
                 ))}
               </tbody>
             </table>
-          </div>
-          <div className="px-4 py-3 border-t border-ink-100 text-xs text-ink-400">
+            </div>
+            <div className="border-t border-ink-200 px-4 py-3 text-xs text-ink-400">
             Showing {filtered.length} of {users.length} users
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       <Modal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Remove User" size="sm">

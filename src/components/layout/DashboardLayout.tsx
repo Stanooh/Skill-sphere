@@ -78,14 +78,26 @@ const mentorNavGroups = [
   { label: 'Resources', items: [mentorLinks.workshops] },
 ];
 
-const adminNav: DashboardNavItem[] = [
-  { to: '/admin/dashboard', label: 'Overview', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
-  { to: '/admin/verification', label: 'Mentor Verification', icon: <ShieldCheck className="w-[18px] h-[18px]" /> },
-  { to: '/admin/users', label: 'User Management', icon: <Users className="w-[18px] h-[18px]" /> },
-  { to: '/admin/workshops', label: 'Workshop Management', icon: <BookOpen className="w-[18px] h-[18px]" /> },
-  { to: '/admin/learners', label: 'Find Talents', icon: <GraduationCap className="w-[18px] h-[18px]" /> },
-  { to: '/admin/reports', label: 'Reports', icon: <BarChart3 className="w-[18px] h-[18px]" /> },
-  { to: '/admin/settings', label: 'Settings', icon: <Shield className="w-[18px] h-[18px]" /> },
+const adminLinks = {
+  overview: { to: '/admin/dashboard', label: 'Overview', icon: <LayoutDashboard className="w-[18px] h-[18px]" /> },
+  verification: { to: '/admin/verification', label: 'Mentor Verification', icon: <ShieldCheck className="w-[18px] h-[18px]" /> },
+  users: { to: '/admin/users', label: 'User Management', icon: <Users className="w-[18px] h-[18px]" /> },
+  mentors: { to: '/admin/mentors', label: 'Mentors', icon: <Compass className="w-[18px] h-[18px]" /> },
+  learners: { to: '/admin/learners', label: 'Learner Talent Pool', icon: <GraduationCap className="w-[18px] h-[18px]" /> },
+  workshops: { to: '/admin/workshops', label: 'Workshop Management', icon: <BookOpen className="w-[18px] h-[18px]" /> },
+  skills: { to: '/admin/skills', label: 'Skill Catalog', icon: <Bookmark className="w-[18px] h-[18px]" /> },
+  recommendations: { to: '/admin/recommendations', label: 'Recommendations & Talent', icon: <Star className="w-[18px] h-[18px]" /> },
+  reports: { to: '/admin/reports', label: 'Reports', icon: <BarChart3 className="w-[18px] h-[18px]" /> },
+  notifications: { to: '/admin/notifications', label: 'Notifications', icon: <Bell className="w-[18px] h-[18px]" /> },
+  settings: { to: '/admin/settings', label: 'Account Settings', icon: <Shield className="w-[18px] h-[18px]" /> },
+} satisfies Record<string, DashboardNavItem>;
+
+const adminNav = Object.values(adminLinks);
+const adminNavGroups = [
+  { label: 'Overview', items: [adminLinks.overview] },
+  { label: 'People & trust', items: [adminLinks.verification, adminLinks.users, adminLinks.mentors, adminLinks.learners] },
+  { label: 'Platform', items: [adminLinks.workshops, adminLinks.skills, adminLinks.recommendations] },
+  { label: 'Oversight', items: [adminLinks.reports, adminLinks.notifications, adminLinks.settings] },
 ];
 
 const restrictedNav: DashboardNavItem[] = [
@@ -142,7 +154,9 @@ export function DashboardLayout({ children, title, restricted = false, variant }
   const profileHref = restricted ? '/mentor/account' : user?.role === 'admin' ? '/admin/settings' : `${roleBase}/profile`;
   const showLearnerDashboard = variant === 'learner-dashboard' && user?.role === 'learner' && !restricted;
   const showMentorDashboard = variant === 'mentor-dashboard' && user?.role === 'mentor' && !restricted;
-  const showWorkspaceShell = showLearnerDashboard || showMentorDashboard;
+  const showAdminDashboard = user?.role === 'admin' && !restricted;
+  const showWorkspaceShell = showLearnerDashboard || showMentorDashboard || showAdminDashboard;
+  const workspaceTitle = title ?? navItems.find((item) => item.to === activeNavPath)?.label ?? 'Dashboard';
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -239,11 +253,12 @@ export function DashboardLayout({ children, title, restricted = false, variant }
   if (showWorkspaceShell && user) {
     return (
       <LearnerDashboardShell
-        title={title}
-        workspaceLabel={showLearnerDashboard ? 'Learner workspace' : 'Mentor workspace'}
-        navigationLabel={showLearnerDashboard ? 'Learner' : 'Mentor'}
+        title={workspaceTitle}
+        workspaceLabel={showLearnerDashboard ? 'Learner workspace' : showMentorDashboard ? 'Mentor workspace' : 'Administration workspace'}
+        navigationLabel={showLearnerDashboard ? 'Learner' : showMentorDashboard ? 'Mentor' : 'Admin'}
+        accountLabel={showAdminDashboard ? 'Admin account settings' : 'My Profile'}
         user={user}
-        navGroups={showLearnerDashboard ? learnerNavGroups : mentorNavGroups}
+        navGroups={showLearnerDashboard ? learnerNavGroups : showMentorDashboard ? mentorNavGroups : adminNavGroups}
         activeNavPath={activeNavPath}
         profileHref={profileHref}
         mobileOpen={mobileOpen}

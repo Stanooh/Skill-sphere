@@ -99,25 +99,29 @@ export function AdminSkillsPage() {
   return (
     <DashboardLayout>
       <PageHeader
-        title="Skill Catalog"
-        description="Manage the skills available on the platform."
-        action={<Button onClick={() => setCreateOpen(true)}><Plus className="w-4 h-4" /> Add Skill</Button>}
+        title="Skill catalog"
+        description="Manage the skills available across mentor and learner profiles."
+        action={<Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" /> Add skill</Button>}
       />
 
       {error && (
-        <div className="card p-5 border-l-4 border-red-500 mb-6 flex items-center gap-3">
+        <div className="card mb-5 flex items-center gap-3 border-red-800 p-4" role="alert">
           <AlertTriangle className="w-5 h-5 text-red-500 shrink-0" />
-          <p className="text-sm text-ink-400">{error}</p>
+          <div>
+            <p className="font-semibold text-ink">Failed to load skills</p>
+            <p className="text-sm text-ink-400">{error}</p>
+          </div>
           <Button variant="secondary" size="sm" className="ml-auto" onClick={() => void loadSkills()}>Retry</Button>
         </div>
       )}
 
       {!loading && !error && (
-        <div className="flex flex-col sm:flex-row gap-3 mb-6">
+        <div className="card mb-5 flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-300" aria-hidden="true" />
             <input
               className="input pl-10"
+              aria-label="Search skills by name"
               placeholder="Search skills…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -125,6 +129,7 @@ export function AdminSkillsPage() {
           </div>
           <select
             className="input sm:w-56"
+            aria-label="Filter skills by category"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
@@ -137,8 +142,8 @@ export function AdminSkillsPage() {
       )}
 
       {loading ? (
-        <div className="card p-12 flex items-center justify-center text-ink-400">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading skills…
+        <div className="card flex min-h-48 items-center justify-center gap-2 p-8 text-ink-400" role="status">
+          <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading skills…
         </div>
       ) : filtered.length === 0 ? (
         <div className="card">
@@ -150,28 +155,27 @@ export function AdminSkillsPage() {
           />
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="grid gap-5 xl:grid-cols-2">
           {displayedCategories.map((cat) => {
             const catSkills = filtered.filter((s) => s.category === cat);
             return (
-              <div key={cat}>
-                <h3 className="text-sm font-semibold text-ink-400 uppercase tracking-wider mb-3">
-                  {cat} <span className="text-ink-300 font-normal normal-case">({catSkills.length})</span>
-                </h3>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <section key={cat} className="card overflow-hidden">
+                <header className="flex items-center justify-between border-b border-ink-200 px-4 py-3">
+                  <h3 className="text-sm font-semibold text-ink">{cat}</h3>
+                  <span className="text-xs tabular-nums text-ink-400">{catSkills.length} skills</span>
+                </header>
+                <ul className="divide-y divide-ink-100">
                   {catSkills.map((skill) => (
-                    <div key={skill.id} className="card p-4 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-lg bg-brand-50 flex items-center justify-center shrink-0">
-                          <Bookmark className="w-4 h-4 text-brand" />
+                    <li key={skill.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-50">
+                          <Bookmark className="h-4 w-4 text-brand" aria-hidden="true" />
                         </div>
                         <div className="min-w-0">
-                          <span className="text-sm font-medium text-ink block truncate">{skill.name}</span>
-                          {skill.mentorCount > 0 && (
-                            <span className="text-xs text-ink-400 flex items-center gap-1 mt-0.5">
-                              <Users className="w-3 h-3" /> {skill.mentorCount} mentor{skill.mentorCount !== 1 ? 's' : ''}
-                            </span>
-                          )}
+                          <span className="block truncate text-sm font-medium text-ink">{skill.name}</span>
+                          <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-400">
+                            <Users className="h-3 w-3" aria-hidden="true" /> {skill.mentorCount} mentor{skill.mentorCount !== 1 ? 's' : ''}
+                          </span>
                         </div>
                       </div>
                       <Button
@@ -179,18 +183,19 @@ export function AdminSkillsPage() {
                         size="sm"
                         onClick={() => void handleDelete(skill.id, skill.name)}
                         disabled={deletingId === skill.id}
-                        className="text-red-500 hover:bg-red-50 shrink-0"
+                        aria-label={`Remove ${skill.name}`}
+                        className="shrink-0 text-red-500 hover:bg-red-50"
                       >
                         {deletingId === skill.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         ) : (
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         )}
                       </Button>
-                    </div>
+                    </li>
                   ))}
-                </div>
-              </div>
+                </ul>
+              </section>
             );
           })}
         </div>
