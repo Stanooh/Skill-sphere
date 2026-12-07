@@ -9,9 +9,9 @@ import { validateEmailFormat, validatePasswordStrength } from '@/utils/passwordV
 const registrationSchema = z.object({
   name: z.string().trim().min(1),
   email: z.string(),
-  password: z.string(),
+  password: z.string().min(1),
   role: z.enum(['learner', 'mentor']),
-  next: z.string().optional(),
+  next: z.string().nullish(),
 });
 
 const fallback = 'Could not create your account. Please try again.';
@@ -24,7 +24,17 @@ export async function POST(request: NextRequest) {
 
   const parsed = registrationSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Please provide your name, email, password and account role.' }, { status: 400 });
+    const field = parsed.error.issues[0]?.path[0];
+    const validationMessage = field === 'name'
+      ? 'Please enter your full name.'
+      : field === 'email'
+        ? 'Please enter a valid email address.'
+        : field === 'password'
+          ? 'Please enter a password.'
+          : field === 'role'
+            ? 'Choose Learner or Mentor to create an account.'
+            : 'Your signup request was invalid. Please check the form and try again.';
+    return NextResponse.json({ error: validationMessage }, { status: 400 });
   }
   const { name, password, role } = parsed.data;
   const requestedNext = parsed.data.next;
@@ -67,11 +77,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ user: null, needsEmailVerification: true, email: email.normalized }, noStore);
     }
 
-    const user = await getProfileBackedUser(supabase, data.user);
-    if (!user) {
-      return NextResponse.json({ error: 'Your account profile could not be verified. Please contact support.' }, { status: 500 });
+    try {
+      const user = await getProfileBackedUser(supabase, data.user);
+      if (!user) {
+        return NextResponse.json({ error: 'Your account profile could not be verified. Please contact support.' }, { status: 500 });
+      }
+      return NextResponse.json({ user }, noStore);
+    } catch (error) {
+      const networkError = isNetworkError(error);
+      return NextResponse.json({
+        error: networkError
+          ? getErrorMessage(error, 'Could not verify your account profile. Please try again.')
+          : 'Your account was created, but its profile could not be verified. Please contact support.',
+      }, { status: networkError ? 503 : 500 });
     }
-    return NextResponse.json({ user }, noStore);
   } catch (error) {
     if (isNetworkError(error)) {
       return NextResponse.json({ error: getErrorMessage(error, fallback) }, { status: 503 });

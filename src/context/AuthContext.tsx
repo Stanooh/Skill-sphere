@@ -15,7 +15,7 @@ import {
   useCallback,
   type ReactNode,
 } from 'react';
-import type { User, UserRole } from '@/types';
+import type { PublicSignupRole, User } from '@/types';
 import { createClient } from '@/lib/supabase/client';
 import { reportNetworkError } from '@/lib/network';
 import * as authService from '@/services/authService';
@@ -27,7 +27,7 @@ interface AuthContextValue {
   register: (
     name: string,
     email: string,
-    role: UserRole,
+    role: PublicSignupRole,
     password: string,
     avatarFile?: File | null,
     nextPath?: string | null
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (
       name: string,
       email: string,
-      role: UserRole,
+      role: PublicSignupRole,
       password: string,
       avatarFile?: File | null,
       nextPath?: string | null

@@ -7,6 +7,12 @@ export function getAuthErrorMessage(error: AuthError | null, fallback: string): 
   if (/^(?:invalid api key|no api key found)/i.test(error.message)) {
     return 'SkillSphere could not connect to its account service. Please contact support.';
   }
+  if (/database error (?:saving|creating) new user/i.test(error.message)) {
+    return 'Your account profile could not be created. Please try again or contact support.';
+  }
+  if (/error sending (?:a )?(?:confirmation|verification) email/i.test(error.message)) {
+    return 'Your account was created, but the confirmation email could not be sent. Please request a new email.';
+  }
 
   switch (error.code) {
     case 'invalid_credentials':

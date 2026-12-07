@@ -5,7 +5,7 @@
  * Includes email confirmation verification, rate limiting, and password enforcement.
  */
 
-import type { User, UserRole } from '@/types';
+import type { PublicSignupRole, User } from '@/types';
 import { createClient } from '@/lib/supabase/client';
 import { isNetworkError, NetworkError, requestJson } from '@/lib/network';
 import { getAuthErrorMessage } from '@/lib/supabase/authErrors';
@@ -98,7 +98,7 @@ export async function login(email: string, password: string): Promise<SupabaseAu
 export async function register(
   name: string,
   email: string,
-  role: UserRole,
+  role: PublicSignupRole,
   password: string,
   avatarFile?: File | null,
   nextPath?: string | null
@@ -107,7 +107,13 @@ export async function register(
   const result = await requestJson<SupabaseAuthResult>('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, email, password, role: role === 'mentor' ? 'mentor' : 'learner', next: nextPath }),
+    body: JSON.stringify({
+      name,
+      email,
+      password,
+      role,
+      ...(nextPath ? { next: nextPath } : {}),
+    }),
   }, fallback, 45_000);
 
   if (result.needsEmailVerification === true) return result;

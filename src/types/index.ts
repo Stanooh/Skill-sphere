@@ -1,4 +1,5 @@
 export type UserRole = 'learner' | 'mentor' | 'admin';
+export type PublicSignupRole = Exclude<UserRole, 'admin'>;
 
 export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'expert';
 

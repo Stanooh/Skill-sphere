@@ -12,7 +12,7 @@ import { PasswordStrengthIndicator } from '@/components/ui/PasswordStrengthIndic
 import { ProfilePictureUpload } from '@/components/profile/ProfilePictureUpload';
 import { Button } from '@/components/ui/Button';
 import { validatePasswordStrength, validateEmailFormat } from '@/utils/passwordValidation';
-import type { UserRole } from '@/types';
+import type { PublicSignupRole } from '@/types';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { getErrorMessage } from '@/lib/network';
 
@@ -25,7 +25,7 @@ export function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>('learner');
+  const [role, setRole] = useState<PublicSignupRole>('learner');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
 
   const [error, setError] = useState('');
@@ -119,7 +119,7 @@ export function RegisterPage() {
     }
   };
 
-  const roles: { value: Exclude<UserRole, 'admin'>; label: string; icon: typeof LearnerIcon; desc: string }[] = [
+  const roles: { value: PublicSignupRole; label: string; icon: typeof LearnerIcon; desc: string }[] = [
     { value: 'learner', label: 'Learner', icon: LearnerIcon, desc: 'Find mentors and learn skills' },
     { value: 'mentor', label: 'Mentor', icon: Compass, desc: 'Apply and get verified to guide learners' },
   ];
