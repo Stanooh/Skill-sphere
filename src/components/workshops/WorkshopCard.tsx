@@ -16,6 +16,10 @@ export function WorkshopCard({
   isRegistered,
   onRegisterToggle,
   registrationPending = false,
+  registrationHref,
+  registrationUnavailableLabel,
+  onComplete,
+  completionPending = false,
   showMentor = true,
   publicView = false,
   variant,
@@ -24,6 +28,10 @@ export function WorkshopCard({
   isRegistered?: boolean;
   onRegisterToggle?: () => void;
   registrationPending?: boolean;
+  registrationHref?: string;
+  registrationUnavailableLabel?: string;
+  onComplete?: () => void;
+  completionPending?: boolean;
   showMentor?: boolean;
   publicView?: boolean;
   variant?: 'learner-dashboard';
@@ -38,11 +46,12 @@ export function WorkshopCard({
     month: 'short',
     day: 'numeric',
   });
-  const publishedBadge = (
-    <Badge variant={isRegistered ? 'brand' : isFull ? 'gray' : 'green'}>
-      {isRegistered ? 'Registered' : isFull ? 'Full' : 'Upcoming'}
+  const publishedBadge = <Badge variant={isFull ? 'gray' : 'green'}>{isFull ? 'Full' : 'Upcoming'}</Badge>;
+  const registrationBadge = isRegistered ? (
+    <Badge variant={workshop.registrationCompletedAt ? 'green' : 'brand'}>
+      {workshop.registrationCompletedAt ? 'Completed' : 'Registered'}
     </Badge>
-  );
+  ) : null;
 
   const skillBadge = workshop.skillName && (
     <Badge variant="brand" className={dashboard ? 'max-w-full [overflow-wrap:anywhere]' : undefined}>{workshop.skillName}</Badge>
@@ -62,8 +71,9 @@ export function WorkshopCard({
       <div className={dashboard ? 'flex min-w-0 flex-[2_1_17rem] flex-col p-4 sm:p-5' : 'p-5 flex flex-col flex-1'}>
         <div className="flex flex-wrap items-center gap-2 mb-3">
           {skillBadge}
-          {workshop.status === 'published' && publishedBadge}
-          {workshop.status === 'completed' && <Badge variant="gray">Completed</Badge>}
+          {workshop.status === 'published' && !isRegistered && publishedBadge}
+          {workshop.status === 'completed' && <Badge variant="gray">Workshop completed</Badge>}
+          {registrationBadge}
           {workshop.format && (
             <Badge variant="outline">{workshop.format === 'in_person' ? 'In person' : 'Online'}</Badge>
           )}
@@ -122,25 +132,49 @@ export function WorkshopCard({
             )}
             {onRegisterToggle && workshop.status === 'published' && (
               isRegistered ? (
-                <Button variant="secondary" size="sm" fullWidth disabled={registrationPending} onClick={onRegisterToggle}>
-                  Unregister
-                </Button>
+                publicView ? (
+                  <Button variant="secondary" size="sm" fullWidth disabled>
+                    Registered
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" fullWidth disabled={registrationPending} onClick={onRegisterToggle}>
+                    {registrationPending ? 'Updating...' : 'Unregister'}
+                  </Button>
+                )
               ) : isFull ? (
                 <Button variant="secondary" size="sm" fullWidth disabled>
                   Full
                 </Button>
               ) : (
                 <Button size="sm" fullWidth disabled={registrationPending} onClick={onRegisterToggle}>
-                  Register
+                  {registrationPending ? 'Registering...' : 'Register'}
                 </Button>
               )
             )}
-            {publicView && !onRegisterToggle && workshop.status === 'published' && !isFull && (
-              <Link href="/register" className="w-full">
-                <Button size="sm" fullWidth>Sign up</Button>
+            {publicView && !onRegisterToggle && workshop.status === 'published' && registrationHref && (
+              <Link href={registrationHref} className="w-full">
+                <Button size="sm" fullWidth>Sign Up / Sign In</Button>
               </Link>
             )}
+            {publicView && !onRegisterToggle && workshop.status === 'published' && !registrationHref && registrationUnavailableLabel && (
+              <Button variant="secondary" size="sm" fullWidth disabled>{registrationUnavailableLabel}</Button>
+            )}
           </div>
+          {onComplete && isRegistered && (
+            <Button
+              variant="secondary"
+              size="sm"
+              fullWidth
+              disabled={completionPending || Boolean(workshop.registrationCompletedAt)}
+              onClick={onComplete}
+            >
+              {workshop.registrationCompletedAt
+                ? 'Completed'
+                : completionPending
+                  ? 'Saving...'
+                  : 'Mark as Complete'}
+            </Button>
+          )}
           {workshop.status === 'published' && (
             <p className="text-xs text-ink-400">{spotsLeft} {spotsLeft === 1 ? 'seat' : 'seats'} remaining</p>
           )}
@@ -157,6 +191,7 @@ export function WorkshopCard({
       dateLabel={dateLabel}
       skillBadge={skillBadge}
       publishedBadge={publishedBadge}
+      registrationBadge={registrationBadge}
     />
   );
 
@@ -197,6 +232,7 @@ function WorkshopDetails({
   dateLabel,
   skillBadge,
   publishedBadge,
+  registrationBadge,
 }: {
   workshop: Workshop;
   dashboard: boolean;
@@ -204,6 +240,7 @@ function WorkshopDetails({
   dateLabel: string;
   skillBadge: ReactNode;
   publishedBadge: ReactNode;
+  registrationBadge: ReactNode;
 }) {
   const { mentorName, mentorAvatar, mentorTitle } = workshop;
 
@@ -216,7 +253,11 @@ function WorkshopDetails({
       />
       <div className="flex flex-wrap gap-2">
         {skillBadge}
-        {workshop.status === 'published' ? publishedBadge : <Badge variant="gray">{workshop.status}</Badge>}
+        {workshop.status === 'published' && !isRegistered
+          ? publishedBadge
+          : !isRegistered && <Badge variant="gray">{workshop.status}</Badge>}
+        {workshop.status === 'completed' && isRegistered && <Badge variant="gray">Workshop completed</Badge>}
+        {registrationBadge}
         {workshop.format && (
           <Badge variant="outline">{workshop.format === 'in_person' ? 'In person' : 'Online'}</Badge>
         )}

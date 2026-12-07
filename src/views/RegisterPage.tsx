@@ -37,6 +37,9 @@ export function RegisterPage() {
   const passwordStrength = useMemo(() => {
     return validatePasswordStrength(password, { email, name });
   }, [password, email, name]);
+  const signInHref = searchParams.get('next')
+    ? `/login?next=${encodeURIComponent(searchParams.get('next')!)}`
+    : '/login';
 
   const handleEmailChange = (val: string) => {
     setEmail(val);
@@ -71,12 +74,23 @@ export function RegisterPage() {
     submitting.current = true;
     setIsSubmitting(true);
     try {
+      const requestedNextPath = searchParams.get('next');
+      const requestedDestination = requestedNextPath
+        && requestedNextPath.startsWith('/')
+        && !requestedNextPath.startsWith('//')
+        && URL.canParse(requestedNextPath, window.location.origin)
+        ? new URL(requestedNextPath, window.location.origin)
+        : null;
+      const safeNextPath = requestedDestination?.origin === window.location.origin
+        ? `${requestedDestination.pathname}${requestedDestination.search}${requestedDestination.hash}`
+        : null;
       const res = await register(
         name.trim(),
         emailValidation.normalized,
         role,
         password,
-        avatarFile
+        avatarFile,
+        safeNextPath
       );
 
       if (res.error) {
@@ -86,9 +100,6 @@ export function RegisterPage() {
 
       if (res.needsEmailVerification) {
         show('Check your email for a verification link. If you already have an account, you can sign in.', 'info');
-        const nextPath = searchParams.get('next');
-        const safeNextPath =
-          nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '';
         const nextQuery = safeNextPath ? `&next=${encodeURIComponent(safeNextPath)}` : '';
         router.push(`/verify-email?email=${encodeURIComponent(emailValidation.normalized)}${nextQuery}`);
         return;
@@ -98,10 +109,7 @@ export function RegisterPage() {
         if (res.avatarError) show(res.avatarError, 'error');
         show(`Account created. Welcome, ${res.user.name.split(' ')[0]}!`, 'success');
         const base = res.user.role === 'learner' ? '/learner' : res.user.role === 'mentor' ? '/mentor/apply' : '/admin';
-        const nextPath = searchParams.get('next');
-        const safeNextPath =
-          nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : base;
-        router.push(safeNextPath);
+        router.push(safeNextPath ?? base);
       }
     } catch (error) {
       setError(getErrorMessage(error, 'Could not create your account. Please try again.'));
@@ -124,7 +132,7 @@ export function RegisterPage() {
       footer={
         <p className="mt-7 text-center text-sm text-[#6b7280]">
           Already have an account?{' '}
-          <Link href="/login" className="font-semibold text-[#980868] hover:underline">
+          <Link href={signInHref} className="font-semibold text-[#980868] hover:underline">
             Sign in
           </Link>
         </p>

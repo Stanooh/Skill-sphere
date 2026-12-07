@@ -24,6 +24,9 @@ export function LoginPage() {
   const [error, setError] = useState(() => getErrorMessage(searchParams.get('error'), ''));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
+  const registrationHref = searchParams.get('next')
+    ? `/register?next=${encodeURIComponent(searchParams.get('next')!)}`
+    : '/register';
 
   // Check URL params for verification message
   useEffect(() => {
@@ -58,7 +61,9 @@ export function LoginPage() {
 
       if (res.error) {
         if (res.needsEmailVerification) {
-          router.push(`/verify-email?email=${encodeURIComponent(emailVal.normalized)}`);
+          const nextPath = searchParams.get('next');
+          const nextQuery = nextPath ? `&next=${encodeURIComponent(nextPath)}` : '';
+          router.push(`/verify-email?email=${encodeURIComponent(emailVal.normalized)}${nextQuery}`);
           return;
         }
         setError(res.error);
@@ -74,11 +79,16 @@ export function LoginPage() {
               ? '/mentor/apply'
               : '/admin/dashboard';
         const nextPath = searchParams.get('next');
+        const isWorkshopDestination =
+          nextPath === '/workshops' ||
+          Boolean(nextPath?.startsWith('/workshops?')) ||
+          Boolean(nextPath?.startsWith('/workshops/'));
         const isAllowedNextPath =
           nextPath &&
           nextPath.startsWith('/') &&
           !nextPath.startsWith('//') &&
-          ((res.user.role === 'admin' && nextPath.startsWith('/admin')) ||
+          (isWorkshopDestination ||
+            (res.user.role === 'admin' && nextPath.startsWith('/admin')) ||
             (res.user.role === 'mentor' && nextPath.startsWith('/mentor')) ||
             (res.user.role === 'learner' && nextPath.startsWith('/learner')));
         const safeNextPath = isAllowedNextPath ? nextPath : base;
@@ -100,7 +110,7 @@ export function LoginPage() {
       footer={
         <p className="mt-7 text-center text-sm text-[#6b7280]">
           Don&apos;t have an account?{' '}
-          <Link href="/register" className="font-semibold text-[#980868] hover:underline">
+          <Link href={registrationHref} className="font-semibold text-[#980868] hover:underline">
             Create an account
           </Link>
         </p>

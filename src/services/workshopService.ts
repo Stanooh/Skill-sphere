@@ -27,13 +27,25 @@ type DbWorkshop = {
   skills?: { name: string } | { name: string }[] | null;
 };
 
+type DbWorkshopRegistration = {
+  workshop_id: string;
+  created_at: string;
+  completed_at: string | null;
+};
+
 type MentorMeta = {
   name: string;
   avatar?: string;
   title?: string;
 };
 
-function mapWorkshop(row: DbWorkshop, mentorMap?: Map<string, MentorMeta>, registeredLearnerId?: string, meetingLink?: string): Workshop {
+function mapWorkshop(
+  row: DbWorkshop,
+  mentorMap?: Map<string, MentorMeta>,
+  registeredLearnerId?: string,
+  meetingLink?: string,
+  registration?: DbWorkshopRegistration
+): Workshop {
   const mentor = mentorMap?.get(row.mentor_id);
   return {
     id: row.id,
@@ -51,6 +63,8 @@ function mapWorkshop(row: DbWorkshop, mentorMap?: Map<string, MentorMeta>, regis
     capacity: row.capacity,
     registeredLearnerIds: registeredLearnerId ? [registeredLearnerId] : [],
     registeredCount: row.registered_count,
+    registeredAt: registration?.created_at,
+    registrationCompletedAt: registration?.completed_at ?? undefined,
     skillName: Array.isArray(row.skills) ? row.skills[0]?.name : row.skills?.name,
     location: row.location ?? undefined,
     learningObjectives: row.learning_objectives,
@@ -71,13 +85,15 @@ async function enrichWorkshops(rows: DbWorkshop[], learnerId?: string, includeJo
   const [{ data: profiles, error: identityError }, { data: mentorProfiles, error: mentorError }, registrations, links] = await Promise.all([
     supabase.from('profiles').select('id, full_name, avatar_url').in('id', mentorIds),
     supabase.from('mentor_profiles').select('user_id, professional_title, avatar_url').in('user_id', mentorIds),
-    learnerId ? supabase.from('workshop_registrations').select('workshop_id').eq('learner_id', learnerId)
+    learnerId ? supabase.from('workshop_registrations').select('workshop_id,created_at,completed_at').eq('learner_id', learnerId)
       .in('workshop_id', workshopIds) : Promise.resolve({ data: [], error: null }),
     includeJoinLinks ? supabase.rpc('workshop_join_links', { p_workshop_ids: workshopIds }) : Promise.resolve({ data: [], error: null }),
   ]);
   const error = identityError ?? mentorError ?? registrations.error ?? links.error;
   if (error) throw new Error(getErrorMessage(error, 'Could not load the workshop details.'));
-  const joined = new Set((registrations.data ?? []).map((r) => r.workshop_id));
+  const registrationByWorkshop = new Map(
+    ((registrations.data ?? []) as DbWorkshopRegistration[]).map((registration) => [registration.workshop_id, registration])
+  );
   const joinLinks = new Map<string, string>((links.data ?? []).map((link: { workshop_id: string; meeting_link: string }) => [link.workshop_id, link.meeting_link]));
 
   const titleById = new Map<string, { title?: string; avatar?: string }>();
@@ -98,7 +114,16 @@ async function enrichWorkshops(rows: DbWorkshop[], learnerId?: string, includeJo
     });
   }
 
-  return rows.map((row) => mapWorkshop(row, mentorMap, joined.has(row.id) ? learnerId : undefined, joinLinks.get(row.id)));
+  return rows.map((row) => {
+    const registration = registrationByWorkshop.get(row.id);
+    return mapWorkshop(
+      row,
+      mentorMap,
+      registration ? learnerId : undefined,
+      joinLinks.get(row.id),
+      registration
+    );
+  });
 }
 
 export async function getMentorWorkshops(mentorId: string): Promise<Workshop[]> {
@@ -260,6 +285,17 @@ export async function registerLearnerForWorkshop(
   const supabase = createClient();
   const { error } = await supabase.rpc('register_for_workshop', { p_workshop_id: workshopId });
   if (error) throw new Error(getErrorMessage(error, 'Could not register for the workshop.'));
+}
+
+export async function completeLearnerWorkshopRegistration(workshopId: string): Promise<string> {
+  const supabase = createClient();
+  const { data, error } = await supabase.rpc('complete_workshop_registration', {
+    p_workshop_id: workshopId,
+  });
+
+  if (error) throw new Error(getErrorMessage(error, 'Could not mark this workshop as complete.'));
+  if (typeof data !== 'string') throw new Error('Could not confirm workshop completion. Please refresh and try again.');
+  return data;
 }
 
 export async function leaveLearnerWorkshop(

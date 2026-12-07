@@ -26,8 +26,15 @@ export interface SupabaseAuthResult {
  * Dynamically resolves the email callback redirect URL.
  * Automatically adapts between localhost (development) and Vercel production domain.
  */
-function getEmailRedirectUrl(): string {
-  return getEmailCallbackUrl('/auth/callback');
+function getEmailRedirectUrl(nextPath?: string | null): string {
+  const callbackUrl = new URL(getEmailCallbackUrl('/auth/callback'));
+  if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') && URL.canParse(nextPath, callbackUrl.origin)) {
+    const destination = new URL(nextPath, callbackUrl.origin);
+    if (destination.origin === callbackUrl.origin) {
+      callbackUrl.searchParams.set('next', `${destination.pathname}${destination.search}${destination.hash}`);
+    }
+  }
+  return callbackUrl.href;
 }
 
 // ─── Public Authentication Functions ──────────────────────────────────────────
@@ -93,13 +100,14 @@ export async function register(
   email: string,
   role: UserRole,
   password: string,
-  avatarFile?: File | null
+  avatarFile?: File | null,
+  nextPath?: string | null
 ): Promise<SupabaseAuthResult> {
   const fallback = 'Could not create your account. Please try again.';
   const result = await requestJson<SupabaseAuthResult>('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, email, password, role: role === 'mentor' ? 'mentor' : 'learner' }),
+    body: JSON.stringify({ name, email, password, role: role === 'mentor' ? 'mentor' : 'learner', next: nextPath }),
   }, fallback, 45_000);
 
   if (result.needsEmailVerification === true) return result;
@@ -116,11 +124,11 @@ export async function register(
 /**
  * Resend email confirmation link.
  */
-export async function resendVerificationEmail(email: string): Promise<{ success: boolean; error?: string }> {
+export async function resendVerificationEmail(email: string, nextPath?: string | null): Promise<{ success: boolean; error?: string }> {
   const supabase = createClient();
   const trimmedEmail = email.trim().toLowerCase();
 
-  const emailRedirectTo = getEmailRedirectUrl();
+  const emailRedirectTo = getEmailRedirectUrl(nextPath);
 
   const { error } = await supabase.auth.resend({
     type: 'signup',

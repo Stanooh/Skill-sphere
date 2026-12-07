@@ -11,6 +11,8 @@ import { getErrorMessage } from '@/lib/network';
 export function VerifyEmailView() {
   const searchParams = useSearchParams();
   const emailParam = searchParams.get('email') || '';
+  const nextPath = searchParams.get('next');
+  const nextQuery = nextPath ? `?next=${encodeURIComponent(nextPath)}` : '';
   const [email] = useState(emailParam);
   const { resendVerification } = useAuth();
 
@@ -34,7 +36,7 @@ export function VerifyEmailView() {
     setFeedback(null);
 
     try {
-      const res = await resendVerification(email);
+      const res = await resendVerification(email, nextPath);
       if (res.success) {
         setFeedback({
           type: 'success',
@@ -136,11 +138,11 @@ export function VerifyEmailView() {
             )}
 
             <div className="flex items-center justify-center gap-4 text-xs text-ink-400 pt-2 border-t border-ink-100">
-              <Link href="/login" className="hover:text-ink font-medium">
+              <Link href={`/login${nextQuery}`} className="hover:text-ink font-medium">
                 Return to Sign In
               </Link>
               <span>•</span>
-              <Link href="/register" className="hover:text-ink font-medium">
+              <Link href={`/register${nextQuery}`} className="hover:text-ink font-medium">
                 Register Different Account
               </Link>
             </div>

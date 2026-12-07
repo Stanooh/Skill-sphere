@@ -29,11 +29,12 @@ interface AuthContextValue {
     email: string,
     role: UserRole,
     password: string,
-    avatarFile?: File | null
+    avatarFile?: File | null,
+    nextPath?: string | null
   ) => Promise<authService.SupabaseAuthResult>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  resendVerification: (email: string) => Promise<{ success: boolean; error?: string }>;
+  resendVerification: (email: string, nextPath?: string | null) => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -95,9 +96,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: string,
       role: UserRole,
       password: string,
-      avatarFile?: File | null
+      avatarFile?: File | null,
+      nextPath?: string | null
     ) => {
-      const res = await authService.register(name, email, role, password, avatarFile);
+      const res = await authService.register(name, email, role, password, avatarFile, nextPath);
       if (res.user && !res.needsEmailVerification) {
         setUser(res.user);
       }
@@ -119,8 +121,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const resendVerification = useCallback(async (email: string) => {
-    return authService.resendVerificationEmail(email);
+  const resendVerification = useCallback(async (email: string, nextPath?: string | null) => {
+    return authService.resendVerificationEmail(email, nextPath);
   }, []);
 
   return (

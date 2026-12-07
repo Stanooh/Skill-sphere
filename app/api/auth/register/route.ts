@@ -11,6 +11,7 @@ const registrationSchema = z.object({
   email: z.string(),
   password: z.string(),
   role: z.enum(['learner', 'mentor']),
+  next: z.string().optional(),
 });
 
 const fallback = 'Could not create your account. Please try again.';
@@ -26,6 +27,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Please provide your name, email, password and account role.' }, { status: 400 });
   }
   const { name, password, role } = parsed.data;
+  const requestedNext = parsed.data.next;
+  const destination = requestedNext
+    && requestedNext.startsWith('/')
+    && !requestedNext.startsWith('//')
+    && URL.canParse(requestedNext, request.nextUrl.origin)
+    ? new URL(requestedNext, request.nextUrl.origin)
+    : null;
+  const safeNext = destination?.origin === request.nextUrl.origin
+    ? `${destination.pathname}${destination.search}${destination.hash}`
+    : null;
   const email = validateEmailFormat(parsed.data.email);
   if (!email.isValid) return NextResponse.json({ error: email.error }, { status: 400 });
   const strength = validatePasswordStrength(password, { name, email: email.normalized });
@@ -33,12 +44,14 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = await createClient();
+    const emailRedirectUrl = new URL('/auth/callback', request.nextUrl.origin);
+    if (safeNext) emailRedirectUrl.searchParams.set('next', safeNext);
     const { data, error } = await supabase.auth.signUp({
       email: email.normalized,
       password,
       options: {
         data: { name, role },
-        emailRedirectTo: new URL('/auth/callback', request.nextUrl.origin).href,
+        emailRedirectTo: emailRedirectUrl.href,
       },
     });
     if (error) {

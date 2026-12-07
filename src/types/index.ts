@@ -153,6 +153,8 @@ export interface Workshop {
   capacity: number;
   registeredLearnerIds: string[];
   registeredCount: number;
+  registeredAt?: string;
+  registrationCompletedAt?: string;
   skillName?: string;
   status: WorkshopStatus;
   coverImage?: string;

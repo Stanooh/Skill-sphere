@@ -17,6 +17,7 @@ import {
   type LearnerProgressSummary,
 } from '@/services/roadmapProgressService';
 import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/lib/network';
 import type { Session, Workshop } from '@/types';
 import { useEffect, useState, useCallback } from 'react';
 
@@ -52,6 +53,16 @@ export function LearnerDashboard() {
     setProgressSummary(summary);
   }, [user]);
 
+  const refreshWorkshops = useCallback(async () => {
+    if (!user) return;
+    try {
+      const currentWorkshops = await getLearnerWorkshops(user.id);
+      setWorkshops(currentWorkshops.filter((workshop) => workshop.status === 'published'));
+    } catch (error) {
+      show(getErrorMessage(error, 'Could not refresh your workshop registrations.'), 'error');
+    }
+  }, [show, user]);
+
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -76,6 +87,20 @@ export function LearnerDashboard() {
       unsubscribe();
     };
   }, [user, refreshProgress, show]);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (state === 'ready' && !document.hidden) void refreshWorkshops();
+    };
+    window.addEventListener('focus', refreshWhenVisible);
+    window.addEventListener('pageshow', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.removeEventListener('focus', refreshWhenVisible);
+      window.removeEventListener('pageshow', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [refreshWorkshops, state]);
 
   useEffect(() => {
     if (state === 'ready' && window.location.hash === '#recommended-mentors') {
