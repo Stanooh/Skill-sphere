@@ -77,6 +77,14 @@ export function RecommendedMentorList({
     return <p className="card p-8 text-center text-ink-400" role="status">Loading mentor recommendations...</p>;
   }
 
+  if (!result.hasSelectedSkills) {
+    return emptyState(
+      'Choose learning skills',
+      'Add the skills you want to learn to your profile to get personalized mentor recommendations.',
+      <Link href="/learner/profile" className={profileActionClass}>Update Learning Skills</Link>,
+    );
+  }
+
   if (!result.profileComplete) {
     return emptyState(
       'Complete your learning profile',
@@ -94,9 +102,14 @@ export function RecommendedMentorList({
     return emptyState(
       noMatches ? 'No matching mentors available' : 'No recommendations match your search',
       noMatches
-        ? 'Recommendations update automatically when you save new skills or matching mentors become available.'
+        ? 'No eligible mentors currently list expertise in your selected learning skills.'
         : 'Try a different name, title, or skill.',
-      noMatches && <Link href="/learner/profile" className={profileActionClass}>Update Skills</Link>,
+      noMatches ? (
+        <div className="flex flex-wrap gap-2">
+          <Link href="/learner/profile" className={profileActionClass}>Update Skills</Link>
+          <Link href="/learner/mentors?view=all" className="btn-secondary btn-sm min-h-11 motion-reduce:transition-none">Explore Other Mentors</Link>
+        </div>
+      ) : undefined,
     );
   }
 

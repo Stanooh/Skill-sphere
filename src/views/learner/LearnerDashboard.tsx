@@ -167,7 +167,12 @@ export function LearnerDashboard() {
         </div>
 
         <section id="recommended-mentors" aria-labelledby="recommended-mentors-title" className="min-w-0 scroll-mt-24 border-t border-ink-200 pt-5">
-          <DiscoveryHeading id="recommended-mentors-title" label="Recommended mentors" href="/learner/mentors" />
+          <DiscoveryHeading
+            id="recommended-mentors-title"
+            label="Recommended mentors"
+            href="/learner/mentors?view=all"
+            actionLabel="View Other Mentors"
+          />
           <RecommendedMentorList
             variant="learner-dashboard"
             learnerId={user.id}
@@ -204,12 +209,12 @@ export function LearnerDashboard() {
   );
 }
 
-function DiscoveryHeading({ id, label, href }: { id: string; label: string; href: string }) {
+function DiscoveryHeading({ id, label, href, actionLabel }: { id: string; label: string; href: string; actionLabel?: string }) {
   return (
     <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2">
       <h2 id={id} className="min-w-0 text-lg font-semibold tracking-tight sm:text-xl">{label}</h2>
-      <Link href={href} aria-label={`View all ${label.toLowerCase()}`} className="btn-ghost min-h-11 shrink-0 px-2 text-sm text-brand-900 motion-reduce:transition-none">
-        View all <ArrowRight className="size-4" aria-hidden="true" />
+      <Link href={href} aria-label={actionLabel ?? `View all ${label.toLowerCase()}`} className="btn-ghost min-h-11 shrink-0 px-2 text-sm text-brand-900 motion-reduce:transition-none">
+        {actionLabel ?? 'View all'} <ArrowRight className="size-4" aria-hidden="true" />
       </Link>
     </div>
   );

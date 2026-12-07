@@ -71,11 +71,13 @@ type DbMentorRecommendation = Pick<DbMentorProfile,
 
 type DbLearnerMentorRecommendations = {
   profile_complete: boolean;
+  has_selected_skills: boolean;
   recommendations: DbMentorRecommendation[];
 };
 
 export interface LearnerMentorRecommendations {
   profileComplete: boolean;
+  hasSelectedSkills: boolean;
   recommendations: MentorRecommendation[];
 }
 
@@ -257,10 +259,30 @@ export async function saveMentorProfile(
     };
   }
 
+  const canonicalSkillIds = [...new Set(fields.skillIds)];
+  if (canonicalSkillIds.length > 0) {
+    const { data: catalogueSkills, error: skillError } = await supabase
+      .from('skills')
+      .select('id')
+      .in('id', canonicalSkillIds);
+
+    if (skillError) {
+      return { profile: null, error: getErrorMessage(skillError, 'Could not validate your expertise skills.') };
+    }
+
+    const knownSkillIds = new Set((catalogueSkills ?? []).map((skill) => skill.id));
+    if (knownSkillIds.size !== canonicalSkillIds.length) {
+      return {
+        profile: null,
+        error: 'Choose expertise from the current skill catalogue before saving your profile.',
+      };
+    }
+  }
+
   // Validate mandatory fields for completion: only the 6 required fields
   const hasTitle = fields.professionalTitle.trim().length > 0;
   const hasBio = fields.bio.trim().length > 0;
-  const hasSkills = fields.skillIds.length > 0;
+  const hasSkills = canonicalSkillIds.length > 0;
   const hasLearnerLevels = (fields.learnerLevels ?? []).length > 0;
 
   const isComplete = hasTitle && hasBio && hasSkills && hasLearnerLevels;
@@ -308,7 +330,7 @@ export async function saveMentorProfile(
     certifications: fields.certifications ?? [],
     availability,
     mentorship_areas: fields.mentorshipAreas ?? [],
-    skill_ids: fields.skillIds,
+    skill_ids: canonicalSkillIds,
     company: (fields.company ?? '').trim(),
     work_experience: fields.workExperience ?? [],
     education_history: fields.educationHistory ?? [],
@@ -454,12 +476,17 @@ export async function getLearnerMentorRecommendations(signal: AbortSignal): Prom
     throw error;
   }
   const result = data as DbLearnerMentorRecommendations | null;
-  if (typeof result?.profile_complete !== 'boolean' || !Array.isArray(result.recommendations)) {
+  if (
+    typeof result?.profile_complete !== 'boolean'
+    || typeof result.has_selected_skills !== 'boolean'
+    || !Array.isArray(result.recommendations)
+  ) {
     throw new Error('Could not load mentor recommendations.');
   }
 
   return {
     profileComplete: result.profile_complete,
+    hasSelectedSkills: result.has_selected_skills,
     recommendations: result.recommendations.map((row) => ({
       mentor: { user: mapMentorUser(row), profile: mapProfile(row), skills: row.skills },
       matchScore: row.match_score,

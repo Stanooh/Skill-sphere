@@ -12,12 +12,12 @@ import { getSavedMentorIds, saveMentor, unsaveMentor } from '@/services/savedMen
 import { getEligibleMentors } from '@/services/mentorProfileService';
 import type { Mentor } from '@/types';
 
-export function LearnerMentorsPage() {
+export function LearnerMentorsPage({ initialView = 'recommended' }: { initialView?: 'recommended' | 'all' }) {
   const { user } = useAuth();
   const learnerId = user?.id;
   const { show } = useToast();
   const [query, setQuery] = useState('');
-  const [view, setView] = useState<'recommended' | 'all'>('recommended');
+  const [view, setView] = useState<'recommended' | 'all'>(initialView);
   const [allMentors, setAllMentors] = useState<Mentor[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [savingId, setSavingId] = useState<string | null>(null);
