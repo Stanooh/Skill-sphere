@@ -8,9 +8,18 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui';
 import { Modal } from '@/components/ui/Modal';
-import { Search, Trash2, Users, Loader2, AlertTriangle } from 'lucide-react';
+import { Search, Trash2, Users, Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { getAdminAllUsers, adminDeleteUser } from '@/services/adminService';
 import type { AdminProfile } from '@/services/adminService';
+
+interface RemovalNotice {
+  userId: string;
+  name: string;
+  alreadyRemoved: boolean;
+  notificationStatus: 'queued' | 'failed';
+  notificationMessage: string;
+  notificationRetryable: boolean;
+}
 
 export function AdminUsersPage() {
   const { show } = useToast();
@@ -21,6 +30,8 @@ export function AdminUsersPage() {
   const [query, setQuery] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [removalNotice, setRemovalNotice] = useState<RemovalNotice | null>(null);
+  const [retryingNotification, setRetryingNotification] = useState(false);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -68,20 +79,90 @@ export function AdminUsersPage() {
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
-    const { error: err } = await adminDeleteUser(deleteTarget.id);
+    const { data, error: err } = await adminDeleteUser(deleteTarget.id);
     setDeleting(false);
-    if (err) {
-      show(`Error removing user: ${err}`, 'error');
+    if (err || !data) {
+      show(`Error removing user: ${err ?? 'Could not confirm the account-removal result.'}`, 'error');
     } else {
-      show(`User ${deleteTarget.name} removed.`, 'info');
       setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+      setRemovalNotice({
+        userId: deleteTarget.id,
+        name: deleteTarget.name,
+        alreadyRemoved: data.alreadyRemoved,
+        notificationStatus: data.notificationStatus,
+        notificationMessage: data.notificationMessage,
+        notificationRetryable: data.notificationRetryable,
+      });
+      if (data.notificationStatus === 'queued') {
+        show(data.alreadyRemoved
+          ? 'Account was already removed; its notification email is queued.'
+          : 'Account removed; notification email is queued.', 'success');
+      } else {
+        show('Account removed, but the notification email needs attention.', 'error');
+      }
     }
     setDeleteTarget(null);
+  };
+
+  const handleRetryNotification = async () => {
+    if (!removalNotice || retryingNotification) return;
+    setRetryingNotification(true);
+    const { data, error: err } = await adminDeleteUser(removalNotice.userId);
+    setRetryingNotification(false);
+    if (err || !data) {
+      show(`The account remains removed, but the email retry failed: ${err ?? 'Please try again.'}`, 'error');
+      return;
+    }
+
+    setRemovalNotice((current) => current ? {
+      ...current,
+      notificationStatus: data.notificationStatus,
+      notificationMessage: data.notificationMessage,
+      notificationRetryable: data.notificationRetryable,
+    } : current);
+    show(data.notificationStatus === 'queued'
+      ? 'Notification email was queued successfully.'
+      : 'Notification email still needs attention.', data.notificationStatus === 'queued' ? 'success' : 'error');
   };
 
   return (
     <DashboardLayout>
       <PageHeader title="User management" description="Find accounts and review roles across the platform." />
+
+      {removalNotice && (
+        <div
+          className={`card mb-5 flex flex-col gap-3 border p-4 sm:flex-row sm:items-center ${
+            removalNotice.notificationStatus === 'failed'
+              ? 'border-red-300 bg-red-50'
+              : 'border-brand-200 bg-brand-50/50'
+          }`}
+          role={removalNotice.notificationStatus === 'failed' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {removalNotice.notificationStatus === 'failed'
+            ? <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+            : <CheckCircle2 className="h-5 w-5 shrink-0 text-brand-800" aria-hidden="true" />}
+          <div className="min-w-0 flex-1">
+            <p className="break-words font-semibold text-ink [overflow-wrap:anywhere]">
+              {removalNotice.alreadyRemoved
+                ? 'This account was already removed.'
+                : `${removalNotice.name} was removed successfully.`}
+            </p>
+            <p className="break-words text-sm text-ink-500">{removalNotice.notificationMessage}</p>
+          </div>
+          {removalNotice.notificationStatus === 'failed' && removalNotice.notificationRetryable && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-11 w-full shrink-0 sm:w-auto"
+              disabled={retryingNotification}
+              onClick={() => void handleRetryNotification()}
+            >
+              {retryingNotification ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Retry email'}
+            </Button>
+          )}
+        </div>
+      )}
 
       {error && (
         <div className="card mb-5 flex items-center gap-3 border-red-800 p-4" role="alert">

@@ -11,6 +11,7 @@
  */
 
 import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage, requestJson } from '@/lib/network';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -145,15 +146,32 @@ export async function getAdminAllUsers(): Promise<AdminProfile[]> {
   }));
 }
 
-export async function adminDeleteUser(userId: string): Promise<{ error: string | null }> {
-  const supabase = createClient();
-  const { error } = await supabase.rpc('admin_remove_user', { p_user_id: userId });
+export interface AdminDeleteUserResult {
+  accountRemoved: true;
+  alreadyRemoved: boolean;
+  notificationStatus: 'queued' | 'failed';
+  notificationMessage: string;
+  notificationRetryable: boolean;
+}
 
-  if (error) {
-    console.error('[adminService] adminDeleteUser error:', error.message);
-    return { error: error.message };
+export async function adminDeleteUser(userId: string): Promise<{
+  data: AdminDeleteUserResult | null;
+  error: string | null;
+}> {
+  try {
+    const data = await requestJson<AdminDeleteUserResult>(
+      '/api/admin/users/remove',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      },
+      'Could not remove the account. Please try again.'
+    );
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error: getErrorMessage(error, 'Could not remove the account. Please try again.') };
   }
-  return { error: null };
 }
 
 // ─── Mentors ─────────────────────────────────────────────────────────────────
