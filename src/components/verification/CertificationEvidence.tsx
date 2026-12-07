@@ -64,8 +64,8 @@ export function CertificationEvidence({ certification, children }: {
     <article className="space-y-3 rounded-xl border border-ink-200 p-4 text-left">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="font-semibold text-ink">{certification.name}</h3>
-          <p className="text-sm text-ink-400">{certification.institution}</p>
+          <h3 className="break-words font-semibold text-ink [overflow-wrap:anywhere]">{certification.name}</h3>
+          <p className="break-words text-sm text-ink-400 [overflow-wrap:anywhere]">{certification.institution}</p>
         </div>
         <Badge variant={badgeVariant}>{CERTIFICATION_STATUS_LABELS[certification.status]}</Badge>
       </div>
@@ -84,17 +84,17 @@ export function CertificationEvidence({ certification, children }: {
       {certification.feedback && (
         <div className="rounded-lg bg-ink-50 p-3 text-sm">
           <p className="font-medium text-ink">Reviewer feedback</p>
-          <p className="mt-1 whitespace-pre-wrap text-ink-500">{certification.feedback}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-ink-500 [overflow-wrap:anywhere]">{certification.feedback}</p>
         </div>
       )}
 
       <p className="break-all text-sm text-ink-400">{certification.fileName}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="secondary" size="sm" disabled={busy}
+        <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy}
           onClick={() => previewUrl ? setPreviewUrl(null) : void openDocument('preview')}>
           <Eye className="h-4 w-4" /> {previewUrl ? 'Close preview' : 'Preview certificate'}
         </Button>
-        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void openDocument('download')}>
+        <Button type="button" variant="secondary" size="sm" className="min-h-11" disabled={busy} onClick={() => void openDocument('download')}>
           <Download className="h-4 w-4" /> Download original
         </Button>
         {busy && <span role="status" className="text-sm text-ink-400">Opening certificate…</span>}
@@ -103,7 +103,7 @@ export function CertificationEvidence({ certification, children }: {
       {previewUrl && (isPdf ? (
         <div className="space-y-2">
           <iframe src={previewUrl} title={'PDF certificate for ' + certification.name}
-            referrerPolicy="no-referrer" className="h-[32rem] w-full rounded-lg border border-ink-200" />
+            referrerPolicy="no-referrer" className="h-[min(32rem,60dvh)] min-h-64 w-full rounded-lg border border-ink-200" />
           <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-800 underline">
             Open PDF in a new tab
           </a>

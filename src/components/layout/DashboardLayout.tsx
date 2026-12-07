@@ -459,12 +459,12 @@ export function DashboardLayout({ children, title, restricted = false, variant }
 
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-bold text-ink">{title}</h1>
-        {description && <p className="text-sm text-ink-400 mt-1">{description}</p>}
+    <div className="mb-6 flex min-w-0 flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="min-w-0">
+        <h1 className="break-words text-2xl font-bold text-ink">{title}</h1>
+        {description && <p className="mt-1 break-words text-sm text-ink-400">{description}</p>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="w-full min-w-0 sm:w-auto sm:shrink-0 [&>*]:w-full sm:[&>*]:w-auto">{action}</div>}
     </div>
   );
 }

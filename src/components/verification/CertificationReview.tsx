@@ -41,12 +41,12 @@ export function CertificationReview({ certification, canReview, onReview }: {
               className="input mt-1.5 min-h-16" placeholder="Required to reject or request clarification" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" disabled={saving} onClick={() => void recordDecision('approved')}>
+            <Button type="button" size="sm" className="min-h-11" disabled={saving} onClick={() => void recordDecision('approved')}>
               Approve certification
             </Button>
-            <Button type="button" size="sm" variant="secondary" disabled={saving || !feedback.trim()}
+            <Button type="button" size="sm" variant="secondary" className="min-h-11" disabled={saving || !feedback.trim()}
               onClick={() => void recordDecision('rejected')}>Reject certification</Button>
-            <Button type="button" size="sm" variant="secondary" disabled={saving || !feedback.trim()}
+            <Button type="button" size="sm" variant="secondary" className="min-h-11" disabled={saving || !feedback.trim()}
               onClick={() => void recordDecision('needs_clarification')}>Request clarification</Button>
           </div>
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}

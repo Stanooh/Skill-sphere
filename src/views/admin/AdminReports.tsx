@@ -113,19 +113,19 @@ export function AdminReportsPage() {
         <div className="grid grid-cols-2 divide-x divide-y divide-ink-200 lg:grid-cols-4 lg:divide-y-0">
           <div className="flex items-start gap-3 p-4 sm:p-5">
             <Users className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-            <div><p className="text-xs font-medium text-ink-400">Total users</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{stats.totalUsers}</p></div>
+            <div className="min-w-0"><p className="text-xs font-medium text-ink-400">Total users</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{stats.totalUsers}</p></div>
           </div>
           <div className="flex items-start gap-3 p-4 sm:p-5">
             <CalendarDays className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-            <div><p className="text-xs font-medium text-ink-400">Sessions</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{stats.totalSessions}</p><p className="mt-1 text-xs text-ink-400">{stats.completedSessions} completed</p></div>
+            <div className="min-w-0"><p className="text-xs font-medium text-ink-400">Sessions</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{stats.totalSessions}</p><p className="mt-1 text-xs text-ink-400">{stats.completedSessions} completed</p></div>
           </div>
           <div className="flex items-start gap-3 p-4 sm:p-5">
             <BookOpen className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-            <div><p className="text-xs font-medium text-ink-400">Workshops</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{stats.totalWorkshops}</p><p className="mt-1 text-xs text-ink-400">{stats.publishedWorkshops} published</p></div>
+            <div className="min-w-0"><p className="text-xs font-medium text-ink-400">Workshops</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{stats.totalWorkshops}</p><p className="mt-1 text-xs text-ink-400">{stats.publishedWorkshops} published</p></div>
           </div>
           <div className="flex items-start gap-3 p-4 sm:p-5">
             <Star className="mt-1 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-            <div><p className="text-xs font-medium text-ink-400">Average mentor rating</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{avgMentorRating}</p><p className="mt-1 text-xs text-ink-400">rated mentors</p></div>
+            <div className="min-w-0"><p className="text-xs font-medium text-ink-400">Average mentor rating</p><p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{avgMentorRating}</p><p className="mt-1 text-xs text-ink-400">rated mentors</p></div>
           </div>
         </div>
       </div>
@@ -184,9 +184,9 @@ export function AdminReportsPage() {
             <div className="space-y-3">
               {skillUsage.slice(0, 8).map((s) => (
                 <div key={s.name}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-medium text-ink">{s.name}</span>
-                    <span className="text-xs text-ink-400">{s.mentorCount} mentor{s.mentorCount !== 1 ? 's' : ''}</span>
+                  <div className="mb-1 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <span className="min-w-0 break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">{s.name}</span>
+                    <span className="shrink-0 text-xs text-ink-400">{s.mentorCount} mentor{s.mentorCount !== 1 ? 's' : ''}</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-ink-100" role="progressbar" aria-label={`${s.name} mentor count relative to the most popular skill`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((s.mentorCount / maxMentorCount) * 100)}>
                     <div
@@ -213,8 +213,8 @@ export function AdminReportsPage() {
             {workshopRegs.map((w, idx) => (
               <div key={`${w.title}-${idx}`}>
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="max-w-xs truncate text-sm font-medium text-ink">{w.title}</span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="min-w-0 break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">{w.title}</span>
                     <Badge variant={w.status === 'published' ? 'green' : w.status === 'completed' ? 'brand' : 'gray'}>
                       {w.status}
                     </Badge>

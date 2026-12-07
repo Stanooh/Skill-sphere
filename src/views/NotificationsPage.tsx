@@ -126,10 +126,10 @@ export function NotificationsPage() {
                 className={`w-full p-4 text-left hover:bg-ink-50 transition-colors ${notification.read ? '' : 'bg-brand-50/40'}`}
                 onClick={() => handleOpenNotification(notification)}
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <p className="font-medium text-ink">{notification.title}</p>
-                    <Badge variant={notification.read ? 'gray' : 'brand'}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <p className="min-w-0 break-words font-medium text-ink [overflow-wrap:anywhere]">{notification.title}</p>
+                    <Badge variant={notification.read ? 'gray' : 'brand'} className="max-w-full shrink-0">
                       {getNotificationTypeLabel(notification.type ?? '')}
                     </Badge>
                   </div>
@@ -138,7 +138,7 @@ export function NotificationsPage() {
                     {hasDestination && <ArrowRight className="w-4 h-4 text-ink-300" />}
                   </div>
                 </div>
-                <p className="mt-1 text-sm text-ink-400">{notification.message}</p>
+                <p className="mt-1 break-words text-sm text-ink-400 [overflow-wrap:anywhere]">{notification.message}</p>
                 <p className="mt-2 text-xs text-ink-300">{new Date(notification.createdAt).toLocaleString()}</p>
               </button>
             );

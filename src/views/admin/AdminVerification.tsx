@@ -187,7 +187,7 @@ export function AdminVerificationPage() {
                 <option value="suspended">Suspended</option>
               </select>
             </div>
-            <div className="max-h-[min(70dvh,48rem)] overflow-y-auto">
+            <div className="max-h-[min(55dvh,36rem)] overflow-y-auto xl:max-h-[min(70dvh,48rem)]">
               {filtered.length === 0 ? (
                 <div className="p-8 text-center text-sm text-ink-400">No applications match this filter.</div>
               ) : filtered.map((app) => (
@@ -199,8 +199,8 @@ export function AdminVerificationPage() {
                   className={`w-full border-b border-ink-200 p-4 text-left outline-none transition-colors hover:bg-ink-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-800 ${selected?.id === app.id ? 'bg-brand-50' : ''}`}
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-medium text-ink">{app.applicantName ?? 'Unknown'}</p>
+                    <div className="min-w-0">
+                      <p className="break-words font-medium text-ink">{app.applicantName ?? 'Unknown'}</p>
                       <p className="mt-1 text-xs text-ink-300">{app.skills?.length ?? 0} skills submitted</p>
                     </div>
                     <Badge variant={
@@ -223,10 +223,10 @@ export function AdminVerificationPage() {
               {/* Application header */}
               <div className="card p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm text-ink-400">Mentor application</p>
-                    <h2 className="mt-1 text-2xl font-semibold text-ink">{selected.applicantName ?? 'Unknown applicant'}</h2>
-                    <p className="mt-1 text-sm text-ink-400">{selected.applicantEmail}</p>
+                    <h2 className="mt-1 break-words text-2xl font-semibold text-ink">{selected.applicantName ?? 'Unknown applicant'}</h2>
+                    <p className="mt-1 text-sm text-ink-400 [overflow-wrap:anywhere]">{selected.applicantEmail}</p>
                   </div>
                   <Badge variant={
                     selected.status === 'approved' ? 'green' :
@@ -241,15 +241,15 @@ export function AdminVerificationPage() {
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   <div>
                     <p className="text-xs uppercase tracking-wider text-ink-300">Professional headline</p>
-                    <p className="mt-1 text-sm text-ink-400">{selected.professionalHeadline || 'Not provided.'}</p>
+                    <p className="mt-1 break-words text-sm text-ink-400">{selected.professionalHeadline || 'Not provided.'}</p>
                   </div>
                   <div>
                     <p className="text-xs uppercase tracking-wider text-ink-300">Location</p>
-                    <p className="mt-1 text-sm text-ink-400">{selected.location || 'Not provided.'}</p>
+                    <p className="mt-1 break-words text-sm text-ink-400">{selected.location || 'Not provided.'}</p>
                   </div>
                   <div className="sm:col-span-2">
                     <p className="text-xs uppercase tracking-wider text-ink-300">Biography</p>
-                    <p className="mt-1 text-sm leading-6 text-ink-400">{selected.biography || 'Not provided.'}</p>
+                    <p className="mt-1 break-words text-sm leading-6 text-ink-400 [overflow-wrap:anywhere]">{selected.biography || 'Not provided.'}</p>
                   </div>
                   <div className="sm:col-span-2">
                     <p className="text-xs uppercase tracking-wider text-ink-300">Links</p>
@@ -351,33 +351,34 @@ export function AdminVerificationPage() {
                 {/* Action buttons */}
                 <div className="mt-5 flex flex-wrap gap-2">
                   {actionLoading && <Loader2 className="w-5 h-5 text-brand animate-spin" />}
-                  <Button size="sm" onClick={handleIdentityPass} disabled={actionLoading || selected.identityVerified}>
+                  <Button size="sm" className="min-h-11" onClick={handleIdentityPass} disabled={actionLoading || selected.identityVerified}>
                     <Check className="h-4 w-4" /> Verify identity
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={handleIdentityFail} disabled={actionLoading}>
+                  <Button size="sm" variant="secondary" className="min-h-11" onClick={handleIdentityFail} disabled={actionLoading}>
                     Fail identity
                   </Button>
                   <span className="w-px bg-ink-200 mx-1" />
-                  <Button size="sm" onClick={handleCompetencyPass} disabled={actionLoading || selected.competencyVerified}>
+                  <Button size="sm" className="min-h-11" onClick={handleCompetencyPass} disabled={actionLoading || selected.competencyVerified}>
                     <Check className="h-4 w-4" /> Pass competency
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={handleCompetencyFail} disabled={actionLoading}>
+                  <Button size="sm" variant="secondary" className="min-h-11" onClick={handleCompetencyFail} disabled={actionLoading}>
                     Fail competency
                   </Button>
                   <span className="w-px bg-ink-200 mx-1" />
                   <Button
                     size="sm"
+                    className="min-h-11"
                     onClick={handleApprove}
                     disabled={actionLoading || !selected.competencyVerified || selected.status === 'approved'}
                     title={!selected.competencyVerified ? 'Competency must pass first' : ''}
                   >
                     <Check className="h-4 w-4" /> Approve mentor
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={handleReject} disabled={actionLoading}>
+                  <Button size="sm" variant="ghost" className="min-h-11" onClick={handleReject} disabled={actionLoading}>
                     <X className="h-4 w-4" /> Reject
                   </Button>
                   {selected.status === 'approved' && (
-                    <Button size="sm" variant="ghost" onClick={handleSuspend} disabled={actionLoading} className="text-red-400">
+                    <Button size="sm" variant="ghost" onClick={handleSuspend} disabled={actionLoading} className="min-h-11 text-red-400">
                       <Ban className="h-4 w-4" /> Suspend
                     </Button>
                   )}
@@ -405,7 +406,7 @@ export function AdminVerificationPage() {
                       <div key={skill.id} className="rounded-xl border border-ink-200 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            <h3 className="font-medium text-ink">{skill.skillName}</h3>
+                            <h3 className="break-words font-medium text-ink">{skill.skillName}</h3>
                             <p className="text-xs text-ink-300">
                               {skill.evidenceData?.length
                                 ? `${skill.evidenceData.length} optional supporting item(s)`
@@ -427,10 +428,10 @@ export function AdminVerificationPage() {
                             <div key={i} className="rounded-lg bg-ink-50 p-3 text-sm">
                               <div className="flex items-center gap-2 text-ink-600">
                                 <FileText className="h-4 w-4 text-brand-800" />
-                                {ev.title}
+                                <span className="min-w-0 break-words">{ev.title}</span>
                               </div>
-                              <p className="mt-1 text-xs text-ink-300">{ev.description}</p>
-                              {ev.url && <p className="mt-1 text-xs text-brand-400">{ev.url}</p>}
+                              <p className="mt-1 break-words text-xs text-ink-300 [overflow-wrap:anywhere]">{ev.description}</p>
+                              {ev.url && <p className="mt-1 break-all text-xs text-brand-400">{ev.url}</p>}
                             </div>
                           ))}
                         </div>
@@ -463,7 +464,7 @@ export function AdminVerificationPage() {
                         <div className="w-2 h-2 rounded-full bg-brand mt-1.5 shrink-0" />
                         <div>
                           <p className="text-ink-600">{h.action}</p>
-                          {h.note && <p className="text-ink-300 mt-0.5">{h.note}</p>}
+                          {h.note && <p className="break-words text-ink-300 mt-0.5 [overflow-wrap:anywhere]">{h.note}</p>}
                           <p className="text-xs text-ink-300 mt-0.5">{new Date(h.created_at).toLocaleString()}</p>
                         </div>
                       </div>

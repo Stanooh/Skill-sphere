@@ -127,8 +127,8 @@ export function AdminLearnersPage() {
                     <h3 className="font-semibold text-ink truncate">{learner.fullName}</h3>
                     <p className="text-sm text-ink-400 truncate">{learner.education || 'No education listed'}</p>
                     {learner.location && (
-                      <p className="mt-1 flex items-center gap-1 text-xs text-ink-400">
-                        <MapPin className="w-3 h-3" aria-hidden="true" /> {learner.location}
+                      <p className="mt-1 flex min-w-0 items-start gap-1 text-xs text-ink-400 [overflow-wrap:anywhere]">
+                        <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" /> {learner.location}
                       </p>
                     )}
                   </div>
@@ -142,13 +142,13 @@ export function AdminLearnersPage() {
                 {learner.learningGoal && (
                   <div className="mb-3 rounded-lg bg-ink-50 px-3 py-2">
                     <p className="text-xs text-ink-400">Goal</p>
-                    <p className="text-sm font-medium text-ink">{learner.learningGoal}</p>
+                    <p className="break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">{learner.learningGoal}</p>
                   </div>
                 )}
 
                 <div className="mb-3 flex flex-wrap gap-1.5">
                   {learnerSkills.slice(0, 4).map((name) => (
-                    <Badge key={name} variant="gray">{name}</Badge>
+                    <Badge key={name} variant="gray" className="max-w-full [overflow-wrap:anywhere]">{name}</Badge>
                   ))}
                   {learnerSkills.length > 4 && (
                     <Badge variant="outline">+{learnerSkills.length - 4}</Badge>
@@ -199,10 +199,10 @@ export function AdminLearnersPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="max-w-56 px-4 py-3 text-sm text-ink-400"><span className="line-clamp-2">{learner.learningGoal || '—'}</span></td>
+                      <td className="max-w-56 px-4 py-3 text-sm text-ink-400"><span className="line-clamp-2 [overflow-wrap:anywhere]">{learner.learningGoal || '—'}</span></td>
                       <td className="max-w-64 px-4 py-3">
                         <div className="flex flex-wrap gap-1">
-                          {skillNames.slice(0, 3).map((name) => <Badge key={name} variant="gray">{name}</Badge>)}
+                          {skillNames.slice(0, 3).map((name) => <Badge key={name} variant="gray" className="max-w-full [overflow-wrap:anywhere]">{name}</Badge>)}
                           {skillNames.length > 3 && <Badge variant="outline">+{skillNames.length - 3}</Badge>}
                           {skillNames.length === 0 && <span className="text-xs text-ink-400">No skills listed</span>}
                         </div>

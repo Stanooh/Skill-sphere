@@ -114,7 +114,7 @@ export function AdminMentorsPage() {
                   <h3 className="truncate font-semibold text-ink">{m.fullName}</h3>
                   <p className="truncate text-sm text-ink-400">{m.professionalTitle || 'Mentor'}</p>
                   <p className="mt-1 break-all text-xs text-ink-400">{m.email}</p>
-                  {m.location && <p className="mt-1 flex items-center gap-1 text-xs text-ink-400"><MapPin className="h-3 w-3" aria-hidden="true" />{m.location}</p>}
+                  {m.location && <p className="mt-1 flex min-w-0 items-start gap-1 text-xs text-ink-400 [overflow-wrap:anywhere]"><MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />{m.location}</p>}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <Badge variant={m.activated ? 'green' : 'amber'}>
@@ -129,7 +129,7 @@ export function AdminMentorsPage() {
                 </div>
               </div>
 
-              {m.bio && <p className="mt-3 line-clamp-2 text-sm text-ink-400">{m.bio}</p>}
+              {m.bio && <p className="mt-3 line-clamp-2 break-words text-sm text-ink-400 [overflow-wrap:anywhere]">{m.bio}</p>}
 
               <div className="mt-4 grid grid-cols-3 gap-2 border-t border-ink-200 pt-3 text-center text-sm">
                 <div>
@@ -187,7 +187,7 @@ export function AdminMentorsPage() {
                     <td className="px-4 py-3">
                       <Badge variant={mentor.availability === 'available' ? 'green' : mentor.availability === 'limited' ? 'amber' : 'red'}>{mentor.availability}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-sm text-ink-400">{mentor.location || '—'}</td>
+                    <td className="break-words px-4 py-3 text-sm text-ink-400 [overflow-wrap:anywhere]">{mentor.location || '—'}</td>
                     <td className="px-4 py-3 text-right text-sm tabular-nums text-ink-400">{mentor.experienceYears} yrs</td>
                     <td className="px-4 py-3 text-right text-sm tabular-nums text-ink">{mentor.sessionCount}</td>
                     <td className="px-4 py-3 text-right text-sm tabular-nums text-ink">{mentor.workshopCount}</td>

@@ -160,9 +160,9 @@ export function AdminSkillsPage() {
             const catSkills = filtered.filter((s) => s.category === cat);
             return (
               <section key={cat} className="card overflow-hidden">
-                <header className="flex items-center justify-between border-b border-ink-200 px-4 py-3">
-                  <h3 className="text-sm font-semibold text-ink">{cat}</h3>
-                  <span className="text-xs tabular-nums text-ink-400">{catSkills.length} skills</span>
+                <header className="flex items-center justify-between gap-3 border-b border-ink-200 px-4 py-3">
+                  <h3 className="min-w-0 break-words text-sm font-semibold text-ink">{cat}</h3>
+                  <span className="shrink-0 text-xs tabular-nums text-ink-400">{catSkills.length} skills</span>
                 </header>
                 <ul className="divide-y divide-ink-100">
                   {catSkills.map((skill) => (
@@ -184,7 +184,7 @@ export function AdminSkillsPage() {
                         onClick={() => void handleDelete(skill.id, skill.name)}
                         disabled={deletingId === skill.id}
                         aria-label={`Remove ${skill.name}`}
-                        className="shrink-0 text-red-500 hover:bg-red-50"
+                        className="min-h-11 min-w-11 shrink-0 text-red-500 hover:bg-red-50"
                       >
                         {deletingId === skill.id ? (
                           <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -226,11 +226,11 @@ export function AdminSkillsPage() {
               {categories.map((c) => <option key={c} value={c} />)}
             </datalist>
           </div>
-          <div className="flex gap-3 pt-2">
-            <Button variant="secondary" fullWidth onClick={() => setCreateOpen(false)} disabled={creating}>
+          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
+            <Button variant="secondary" className="w-full sm:w-auto sm:flex-1" onClick={() => setCreateOpen(false)} disabled={creating}>
               Cancel
             </Button>
-            <Button fullWidth onClick={() => void handleCreate()} disabled={creating}>
+            <Button className="w-full sm:w-auto sm:flex-1" onClick={() => void handleCreate()} disabled={creating}>
               {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add Skill'}
             </Button>
           </div>

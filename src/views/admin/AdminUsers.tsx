@@ -152,7 +152,7 @@ export function AdminUsersPage() {
                     size="sm"
                     aria-label={`Remove ${user.fullName ?? user.email}`}
                     onClick={() => setDeleteTarget({ id: user.id, name: user.fullName ?? user.email })}
-                    className="shrink-0 text-red-500 hover:bg-red-50"
+                    className="min-h-11 min-w-11 shrink-0 text-red-500 hover:bg-red-50"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </Button>
@@ -181,7 +181,7 @@ export function AdminUsersPage() {
                         <span className="text-sm font-medium text-ink">{u.fullName ?? '—'}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-ink-400">{u.email}</td>
+                    <td className="break-all px-4 py-3 text-sm text-ink-400">{u.email}</td>
                     <td className="px-4 py-3">
                       <Badge variant={u.role === 'admin' ? 'brand' : u.role === 'mentor' ? 'gray' : 'outline'}>
                         {u.role}
@@ -197,7 +197,7 @@ export function AdminUsersPage() {
                           size="sm"
                           aria-label={`Remove ${u.fullName ?? u.email}`}
                           onClick={() => setDeleteTarget({ id: u.id, name: u.fullName ?? u.email })}
-                          className="text-red-500 hover:bg-red-50"
+                          className="min-h-11 min-w-11 text-red-500 hover:bg-red-50"
                         >
                           <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </Button>
@@ -217,19 +217,18 @@ export function AdminUsersPage() {
 
       <Modal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Remove User" size="sm">
         <p className="text-sm text-ink-400 mb-5">
-          Are you sure you want to remove <span className="font-semibold text-ink">{deleteTarget?.name}</span>?
+          Are you sure you want to remove <span className="break-words font-semibold text-ink [overflow-wrap:anywhere]">{deleteTarget?.name}</span>?
           This will delete their profile and all associated data. This action cannot be undone.
         </p>
-        <div className="flex gap-3">
-          <Button variant="secondary" fullWidth onClick={() => setDeleteTarget(null)} disabled={deleting}>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row">
+          <Button variant="secondary" className="w-full sm:w-auto sm:flex-1" onClick={() => setDeleteTarget(null)} disabled={deleting}>
             Cancel
           </Button>
           <Button
             variant="primary"
-            fullWidth
+            className="w-full bg-red-600 hover:bg-red-700 sm:w-auto sm:flex-1"
             onClick={() => void handleDelete()}
             disabled={deleting}
-            className="bg-red-600 hover:bg-red-700"
           >
             {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Remove User'}
           </Button>

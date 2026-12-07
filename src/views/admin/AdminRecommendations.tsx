@@ -267,14 +267,14 @@ export function AdminRecommendationsPage() {
                                 Student {rec.studentApprovalStatus}
                               </span>
                             </div>
-                            <p className="rounded-lg border border-ink-200 bg-ink-50 p-3 text-sm text-ink-500 italic">
+                            <p className="rounded-lg border border-ink-200 bg-ink-50 p-3 text-sm text-ink-500 italic [overflow-wrap:anywhere]">
                               &ldquo;{rec.recommendation}&rdquo;
                             </p>
                             <div className="flex flex-wrap gap-1.5 pt-1">
                               {rec.technicalSkills.map((sk) => (
                                 <span
                                   key={sk}
-                                  className="rounded bg-brand/10 px-2 py-0.5 text-xs text-brand"
+                                  className="max-w-full rounded bg-brand/10 px-2 py-0.5 text-xs text-brand [overflow-wrap:anywhere]"
                                 >
                                   {sk}
                                 </span>
@@ -285,7 +285,7 @@ export function AdminRecommendationsPage() {
                             <Button
                               variant="secondary"
                               size="sm"
-                              className="text-red-500 hover:bg-red-50"
+                              className="min-h-11 text-red-500 hover:bg-red-50"
                               onClick={() => setSelectedRecToDelete(rec)}
                             >
                               <Trash2 className="mr-1 h-4 w-4 text-red-500" aria-hidden="true" />
@@ -318,10 +318,10 @@ export function AdminRecommendationsPage() {
                           {student?.name?.charAt(0) || 'L'}
                         </div>
                         <div className="min-w-0">
-                          <h4 className="font-semibold text-ink text-sm">
+                          <h4 className="break-words font-semibold text-ink text-sm">
                             {student?.name || 'Candidate'}
                           </h4>
-                          <p className="text-xs text-ink-400">
+                          <p className="min-w-0 break-words text-xs text-ink-400">
                             {learner.learningGoal || 'No goal specified'}{learner.location ? ` · ${learner.location}` : ''}
                           </p>
                         </div>
@@ -330,7 +330,7 @@ export function AdminRecommendationsPage() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          className="w-full sm:w-auto"
+                          className="min-h-11 w-full sm:w-auto"
                           onClick={() => handleRevokeVisibility(student.id, student.name)}
                         >
                           <EyeOff className="mr-1 h-4 w-4 text-amber-500" aria-hidden="true" />
@@ -360,10 +360,10 @@ export function AdminRecommendationsPage() {
                         </span>
                         <time className="shrink-0">{new Date(req.createdAt).toLocaleString()}</time>
                       </div>
-                      <p className="text-xs text-ink-400">
-                        Candidate recipient:                         <span className="font-medium text-ink">{student?.name || req.learnerId}</span> · Employer contact: {req.employerEmail}
+                      <p className="break-words text-xs text-ink-400 [overflow-wrap:anywhere]">
+                        Candidate recipient: <span className="font-medium text-ink">{student?.name || req.learnerId}</span> · Employer contact: {req.employerEmail}
                       </p>
-                      <p className="text-sm text-ink-500 bg-ink-50 p-3 rounded-lg border border-ink-100">
+                      <p className="break-words text-sm text-ink-500 bg-ink-50 p-3 rounded-lg border border-ink-100 [overflow-wrap:anywhere]">
                         {req.message}
                       </p>
                     </div>
@@ -381,16 +381,16 @@ export function AdminRecommendationsPage() {
               ) : (
                 adminLogs.map((log) => (
                   <div key={log.id} className="card flex flex-col justify-between gap-3 p-4 text-sm sm:flex-row sm:items-center">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <History className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                      <div>
+                    <div className="flex min-w-0 items-start gap-3">
+                      <History className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                      <div className="min-w-0 break-words [overflow-wrap:anywhere]">
                         <span className="font-semibold text-ink">{log.action}</span>
                         {log.note && <p className="text-xs text-ink-400 mt-0.5">{log.note}</p>}
                       </div>
                     </div>
-                  <time className="text-xs text-ink-400 sm:shrink-0 sm:whitespace-nowrap">
+                    <time className="text-xs text-ink-400 sm:shrink-0 sm:whitespace-nowrap">
                       {new Date(log.createdAt).toLocaleString()}
-                  </time>
+                    </time>
                   </div>
                 ))
               )}
@@ -423,11 +423,11 @@ export function AdminRecommendationsPage() {
                 className="input min-h-[80px] text-sm"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="secondary" onClick={() => setSelectedRecToDelete(null)}>
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+              <Button variant="secondary" className="w-full sm:w-auto" onClick={() => setSelectedRecToDelete(null)}>
                 Cancel
               </Button>
-              <Button variant="primary" className="bg-red-600 hover:bg-red-700" onClick={handleConfirmDeleteRec}>
+              <Button variant="primary" className="w-full bg-red-600 hover:bg-red-700 sm:w-auto" onClick={handleConfirmDeleteRec}>
                 Confirm Removal
               </Button>
             </div>

@@ -115,7 +115,7 @@ export function AdminWorkshopsPage() {
                   </div>
                   <p className="mb-3 line-clamp-2 text-sm text-ink-400">{w.description || 'No description provided.'}</p>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-400">
-                    <span className="font-medium text-ink-600">By {w.mentorName}</span>
+                    <span className="font-medium text-ink-600 [overflow-wrap:anywhere]">By {w.mentorName}</span>
                     <span className="flex items-center gap-1"><Calendar className="w-3 h-3" aria-hidden="true" /> {new Date(w.date).toLocaleDateString()}</span>
                     <span className="flex items-center gap-1"><Clock className="w-3 h-3" aria-hidden="true" /> {w.durationMinutes} min</span>
                     <span className="flex items-center gap-1">

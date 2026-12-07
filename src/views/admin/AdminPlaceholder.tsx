@@ -51,11 +51,11 @@ function AdminAccountSettings({ name, email, refreshUser }: {
   return (
     <DashboardLayout>
       <PageHeader title="Account settings" description="Manage your administrator profile." />
-      <form onSubmit={save} className="card max-w-xl space-y-4 p-6">
+      <form onSubmit={save} className="card w-full max-w-xl space-y-4 p-4 sm:p-6">
         <Input label="Display name" name="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)}
           maxLength={100} required disabled={saving} />
         <Input label="Account email" id="admin-account-email" value={email} readOnly />
-        <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
+        <Button type="submit" className="w-full sm:w-auto" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
         {message && <p role="status" className="text-sm">{message}</p>}
       </form>
     </DashboardLayout>
