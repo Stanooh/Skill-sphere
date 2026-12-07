@@ -8,13 +8,19 @@ import { EmptyState } from '@/components/ui';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { useAuth } from '@/context/AuthContext';
+import { getErrorMessage } from '@/lib/network';
 import { getMyMentorProfile } from '@/services/mentorProfileService';
 import { getMentorRatingSummary, getMentorReviews } from '@/services/mentorReviewService';
+import { fetchRecommendationsForMentor } from '@/services/recommendationService';
 import { getSessionsForMentor } from '@/services/sessionService';
 import { getMentorWorkshops } from '@/services/workshopService';
-import type { Availability, MentorProfile, MentorRatingSummary, MentorReview, Session, Workshop, WorkshopStatus } from '@/types';
+import type { Availability, MentorProfile, MentorRatingSummary, MentorReview, Session, StudentRecommendation, Workshop, WorkshopStatus } from '@/types';
 
 type DashboardState = 'loading' | 'ready' | 'error';
+type RecommendationsState =
+  | { status: 'loading' }
+  | { status: 'ready'; userId: string; recommendations: StudentRecommendation[] }
+  | { status: 'error'; userId: string; message: string };
 
 const availabilityConfig: Record<Availability, string> = {
   available: 'Available',
@@ -49,6 +55,8 @@ export function MentorDashboard() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [state, setState] = useState<DashboardState>('loading');
+  const [recommendationsState, setRecommendationsState] = useState<RecommendationsState>({ status: 'loading' });
+  const [recommendationsRetry, setRecommendationsRetry] = useState(0);
   const [snapshotTime, setSnapshotTime] = useState<number | null>(null);
 
   useEffect(() => {
@@ -81,6 +89,34 @@ export function MentorDashboard() {
       active = false;
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let active = true;
+    fetchRecommendationsForMentor(user.id)
+      .then((recommendations) => {
+        if (active) setRecommendationsState({ status: 'ready', userId: user.id, recommendations });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error('Failed to load mentor recommendations:', error);
+        setRecommendationsState({
+          status: 'error',
+          userId: user.id,
+          message: getErrorMessage(error, 'Could not load your written recommendations. Please try again.'),
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user, recommendationsRetry]);
+
+  const currentRecommendationsState =
+    recommendationsState.status !== 'loading' && recommendationsState.userId !== user?.id
+      ? { status: 'loading' as const }
+      : recommendationsState;
 
   if (!user) return null;
 
@@ -363,6 +399,84 @@ export function MentorDashboard() {
           </nav>
         </section>
       </div>
+
+      <section className="card mt-6 p-5" aria-labelledby="written-recommendations-heading">
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h2 id="written-recommendations-heading" className="text-lg font-bold text-ink-900">My written recommendations</h2>
+            <p className="mt-0.5 text-sm text-ink-500">Professional recommendations you have written for learners</p>
+          </div>
+          <Link href="/mentor/student-recommendations" className="inline-flex min-h-10 shrink-0 items-center gap-1 self-start text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800 sm:self-auto">
+            Manage recommendations <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {currentRecommendationsState.status === 'loading' ? (
+          <div className="flex min-h-32 flex-col items-center justify-center gap-3 py-6" role="status">
+            <LoaderCircle className="h-6 w-6 animate-spin text-brand-800 motion-reduce:animate-none" aria-hidden="true" />
+            <p className="text-sm text-ink-500">Loading your recommendations…</p>
+          </div>
+        ) : currentRecommendationsState.status === 'error' ? (
+          <div className="flex flex-col items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+              <p role="alert" className="break-words text-sm text-red-800">{currentRecommendationsState.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRecommendationsState({ status: 'loading' });
+                setRecommendationsRetry((retry) => retry + 1);
+              }}
+              className="btn-secondary inline-flex min-h-10 shrink-0 items-center justify-center px-3 text-sm"
+            >
+              Try again
+            </button>
+          </div>
+        ) : currentRecommendationsState.recommendations.length === 0 ? (
+          <EmptyState
+            icon={<Star className="h-6 w-6" />}
+            title="No written recommendations yet"
+            description="Recommendations you write for learners will appear here."
+            action={
+              <Link href="/mentor/student-recommendations" className="btn-secondary btn-sm inline-flex min-h-10 items-center justify-center">
+                Write a recommendation
+              </Link>
+            }
+            className="!py-8"
+          />
+        ) : (
+          <ul className="divide-y divide-ink-100">
+            {currentRecommendationsState.recommendations.map((recommendation) => (
+              <li key={recommendation.id} className="min-w-0 py-4 first:pt-2 last:pb-1">
+                <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-ink-500">
+                    Written on{' '}
+                    <time dateTime={recommendation.createdAt}>
+                      {new Date(recommendation.createdAt).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </time>
+                    {recommendation.updatedAt !== recommendation.createdAt && ' · Edited'}
+                  </p>
+                  <Badge variant={
+                    recommendation.studentApprovalStatus === 'accepted' ? 'green'
+                      : recommendation.studentApprovalStatus === 'pending' ? 'amber' : 'gray'
+                  }>
+                    {recommendation.studentApprovalStatus === 'accepted' ? 'Learner consent received'
+                      : recommendation.studentApprovalStatus === 'pending' ? 'Pending learner review' : 'Declined by learner'}
+                  </Badge>
+                </div>
+                <p className="break-words whitespace-pre-wrap text-sm leading-relaxed text-ink-700">
+                  {recommendation.recommendation}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="mt-6" aria-label="Mentor reviews">
         <div className="mb-3">
