@@ -2,27 +2,19 @@
 
 import { useState } from 'react';
 import { BookOpen } from 'lucide-react';
+import { isValidImageUrl } from '@/lib/workshopCover';
+
+export { isValidImageUrl } from '@/lib/workshopCover';
 
 interface WorkshopCoverImageProps {
   src?: string | null;
   alt: string;
   className?: string;
+  onLoad?: () => void;
+  onError?: () => void;
 }
 
-export function isValidImageUrl(url?: string | null): boolean {
-  if (!url) return false;
-  const trimmed = url.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/')) return true;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-export function WorkshopCoverImage({ src, alt, className = '' }: WorkshopCoverImageProps) {
+export function WorkshopCoverImage({ src, alt, className = '', onLoad, onError }: WorkshopCoverImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const trimmed = src?.trim() || '';
   const showImage = isValidImageUrl(trimmed) && failedSrc !== trimmed;
@@ -35,7 +27,14 @@ export function WorkshopCoverImage({ src, alt, className = '' }: WorkshopCoverIm
           src={trimmed}
           alt={alt}
           loading="lazy"
-          onError={() => setFailedSrc(trimmed)}
+          onLoad={() => {
+            setFailedSrc(null);
+            onLoad?.();
+          }}
+          onError={() => {
+            setFailedSrc(trimmed);
+            onError?.();
+          }}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
       ) : (

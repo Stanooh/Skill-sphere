@@ -1,8 +1,19 @@
 import { createClient } from '@/lib/supabase/client';
 import { getErrorMessage } from '@/lib/network';
+import { isValidImageUrl, validateWorkshopCoverFile } from '@/lib/workshopCover';
 import type { Workshop, WorkshopStatus } from '@/types';
 
-export type WorkshopInput = Omit<Workshop, 'id' | 'mentorId' | 'registeredLearnerIds' | 'registeredCount' | 'status'>;
+const WORKSHOP_COVER_BUCKET = 'workshop-covers';
+const WORKSHOP_COVER_PATH_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
+
+export type WorkshopCoverSelection =
+  | { method: 'url'; url: string }
+  | { method: 'upload'; source: { type: 'new'; file: File } | { type: 'existing'; url: string } }
+  | { method: 'none' };
+
+export type WorkshopInput = Omit<Workshop, 'id' | 'mentorId' | 'registeredLearnerIds' | 'registeredCount' | 'status' | 'coverImage'> & {
+  cover: WorkshopCoverSelection;
+};
 
 const workshopFields = 'id,mentor_id,skill_id,title,description,date,start_time,end_time,duration_minutes,capacity,status,cover_image,format,registered_count,location,learning_objectives,prerequisites,skills(name)';
 
@@ -38,6 +49,68 @@ type MentorMeta = {
   avatar?: string;
   title?: string;
 };
+
+export function getWorkshopCoverObjectPath(coverImage: string | null | undefined, mentorId?: string): string | null {
+  if (!coverImage) return null;
+
+  const bucket = createClient().storage.from(WORKSHOP_COVER_BUCKET);
+  const marker = 'workshop-cover-url-marker';
+  const markerUrl = bucket.getPublicUrl(marker).data.publicUrl;
+  const prefix = markerUrl.endsWith(marker) ? markerUrl.slice(0, -marker.length) : '';
+  if (!prefix) return null;
+
+  const normalizedUrl = coverImage.split(/[?#]/, 1)[0];
+  if (!normalizedUrl.startsWith(prefix)) return null;
+
+  let path: string;
+  try {
+    path = decodeURIComponent(normalizedUrl.slice(prefix.length));
+  } catch {
+    return null;
+  }
+  if (!WORKSHOP_COVER_PATH_PATTERN.test(path)) return null;
+  if (mentorId && path.split('/')[0] !== mentorId) return null;
+  return path;
+}
+
+export function getWorkshopCoverUrl(path: string): string {
+  return createClient().storage.from(WORKSHOP_COVER_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+export async function uploadMentorWorkshopCover(mentorId: string, file: File): Promise<string> {
+  const validationError = validateWorkshopCoverFile(file);
+  if (validationError) throw new Error(validationError);
+
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw new Error(getErrorMessage(authError, 'Could not verify your account before uploading.'));
+  if (!authData.user || authData.user.id !== mentorId) {
+    throw new Error('You are not authorized to upload a cover image for this mentor.');
+  }
+
+  const extension = file.type === 'image/jpeg' ? 'jpg' : file.type === 'image/png' ? 'png' : 'webp';
+  const path = `${mentorId}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(WORKSHOP_COVER_BUCKET)
+    .upload(path, file, {
+      cacheControl: '31536000',
+      contentType: file.type,
+      upsert: false,
+    });
+
+  if (error) throw new Error(getErrorMessage(error, 'Could not upload the workshop cover image.'));
+  return getWorkshopCoverUrl(path);
+}
+
+export async function removeUnreferencedMentorWorkshopCover(mentorId: string, coverImage: string): Promise<void> {
+  const path = getWorkshopCoverObjectPath(coverImage, mentorId);
+  if (!path) return;
+
+  const { error } = await createClient().storage.from(WORKSHOP_COVER_BUCKET).remove([path]);
+  if (error) {
+    console.error('Could not remove the unreferenced workshop cover image.', error);
+  }
+}
 
 function mapWorkshop(
   row: DbWorkshop,
@@ -187,9 +260,48 @@ export async function saveMentorWorkshop(
   mentorId: string,
   input: WorkshopInput,
   workshopId?: string,
-  publish = false
+  publish = false,
+  onCoverUpload?: () => void
 ): Promise<Workshop> {
   const supabase = createClient();
+
+  let previousCoverImage: string | null = null;
+  if (workshopId) {
+    const { data: existingWorkshop, error: existingError } = await supabase
+      .from('workshops')
+      .select('cover_image')
+      .eq('id', workshopId)
+      .eq('mentor_id', mentorId)
+      .single();
+    if (existingError || !existingWorkshop) {
+      throw new Error(getErrorMessage(existingError, 'Could not load the workshop before saving.'));
+    }
+    previousCoverImage = existingWorkshop.cover_image;
+  }
+
+  let coverImage: string | null = null;
+  let newlyUploadedCover: string | null = null;
+  if (input.cover.method === 'url') {
+    const url = input.cover.url.trim();
+    if (!isValidImageUrl(url)) {
+      throw new Error('Enter a valid HTTP(S) image URL or a site-local image path.');
+    }
+    coverImage = url;
+  } else if (input.cover.method === 'upload') {
+    if (input.cover.source.type === 'new') {
+      onCoverUpload?.();
+      coverImage = await uploadMentorWorkshopCover(mentorId, input.cover.source.file);
+      newlyUploadedCover = coverImage;
+    } else {
+      const path = getWorkshopCoverObjectPath(input.cover.source.url, mentorId);
+      if (!path) throw new Error('Choose a valid cover image uploaded to your account.');
+      coverImage = input.cover.source.url;
+    }
+  }
+
+  if (publish && !coverImage) {
+    throw new Error('Choose and preview a cover image before publishing this workshop.');
+  }
 
   const payload = {
     title: input.title,
@@ -200,7 +312,7 @@ export async function saveMentorWorkshop(
     end_time: input.endTime || null,
     duration_minutes: input.durationMinutes || 60,
     capacity: input.capacity,
-    cover_image: input.coverImage || null,
+    cover_image: coverImage,
     format: input.format || 'online',
     meeting_link: input.meetingLink || null,
     location: input.location || null,
@@ -209,23 +321,28 @@ export async function saveMentorWorkshop(
     updated_at: new Date().toISOString(),
   };
 
-  if (workshopId) {
-    const { data, error } = await supabase
-      .from('workshops')
-      .update(publish ? { ...payload, status: 'published' } : payload)
-      .eq('id', workshopId)
-      .eq('mentor_id', mentorId)
-      .select(workshopFields)
-      .single();
+  try {
+    if (workshopId) {
+      const { data, error } = await supabase
+        .from('workshops')
+        .update(publish ? { ...payload, status: 'published' } : payload)
+        .eq('id', workshopId)
+        .eq('mentor_id', mentorId)
+        .select(workshopFields)
+        .single();
 
-    if (error?.code === '23514' && error.message.includes('workshops_registered_capacity')) {
-      throw new Error('Capacity must cover all existing registrations. Increase the capacity and save again.');
+      if (error?.code === '23514' && error.message.includes('workshops_registered_capacity')) {
+        throw new Error('Capacity must cover all existing registrations. Increase the capacity and save again.');
+      }
+      if (error || !data) {
+        throw new Error(getErrorMessage(error, 'Could not update the workshop.'));
+      }
+      if (previousCoverImage && previousCoverImage !== coverImage) {
+        await removeUnreferencedMentorWorkshopCover(mentorId, previousCoverImage);
+      }
+      return mapWorkshop(data, undefined, undefined, input.meetingLink);
     }
-    if (error || !data) {
-      throw new Error(getErrorMessage(error, 'Could not update the workshop.'));
-    }
-    return mapWorkshop(data, undefined, undefined, input.meetingLink);
-  } else {
+
     const { data, error } = await supabase
       .from('workshops')
       .insert({
@@ -240,6 +357,11 @@ export async function saveMentorWorkshop(
       throw new Error(getErrorMessage(error, 'Could not create the workshop. Only approved mentors can create workshops.'));
     }
     return mapWorkshop(data, undefined, undefined, input.meetingLink);
+  } catch (error) {
+    if (newlyUploadedCover) {
+      await removeUnreferencedMentorWorkshopCover(mentorId, newlyUploadedCover);
+    }
+    throw error;
   }
 }
 
@@ -266,6 +388,17 @@ export async function setMentorWorkshopStatus(
 
 export async function removeMentorWorkshop(mentorId: string, workshopId: string): Promise<void> {
   const supabase = createClient();
+  const { data: workshop, error: readError } = await supabase
+    .from('workshops')
+    .select('cover_image')
+    .eq('id', workshopId)
+    .eq('mentor_id', mentorId)
+    .single();
+
+  if (readError || !workshop) {
+    throw new Error(getErrorMessage(readError, 'Could not load the workshop before deleting it.'));
+  }
+
   const { error } = await supabase
     .from('workshops')
     .delete()
@@ -276,6 +409,9 @@ export async function removeMentorWorkshop(mentorId: string, workshopId: string)
 
   if (error) {
     throw new Error(getErrorMessage(error, 'Could not delete the workshop.'));
+  }
+  if (workshop.cover_image) {
+    await removeUnreferencedMentorWorkshopCover(mentorId, workshop.cover_image);
   }
 }
 

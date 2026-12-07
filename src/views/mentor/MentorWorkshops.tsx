@@ -12,6 +12,7 @@ import { WorkshopCoverImage } from '@/components/workshops/WorkshopCoverImage';
 import { Plus, BookOpen, CalendarDays, Clock, Users, Pencil, Send, EyeOff, XCircle, Trash2 } from 'lucide-react';
 import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
 import { getMentorWorkshops, removeMentorWorkshop, setMentorWorkshopStatus } from '@/services/workshopService';
+import { isValidImageUrl } from '@/lib/workshopCover';
 import type { Workshop, WorkshopStatus } from '@/types';
 
 const statusBadge: Record<WorkshopStatus, { label: string; variant: 'gray' | 'green' | 'brand' | 'red' }> = {
@@ -68,6 +69,12 @@ export function MentorWorkshopsPage() {
   };
 
   const handleStatus = async (workshop: Workshop, status: 'draft' | 'published' | 'cancelled') => {
+    if (status === 'published' && (!workshop.coverImage || !isValidImageUrl(workshop.coverImage))) {
+      show('Add a valid cover image before publishing this workshop.', 'error');
+      openEdit(workshop);
+      return;
+    }
+
     try {
       await setMentorWorkshopStatus(user.id, workshop.id, status);
       show(status === 'published' ? 'Workshop published.' : status === 'draft' ? 'Workshop unpublished.' : 'Workshop cancelled.', 'success');
