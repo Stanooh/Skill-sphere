@@ -11,7 +11,8 @@
  */
 
 import { createClient } from '@/lib/supabase/client';
-import { getErrorMessage, requestJson } from '@/lib/network';
+import { fetchWithNetworkHandling, getErrorMessage, isNetworkError } from '@/lib/network';
+import { z } from 'zod';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -147,30 +148,81 @@ export async function getAdminAllUsers(): Promise<AdminProfile[]> {
 }
 
 export interface AdminDeleteUserResult {
-  accountRemoved: true;
+  accountStatus: 'removed' | 'not_removed' | 'indeterminate';
   alreadyRemoved: boolean;
-  notificationStatus: 'queued' | 'failed';
+  notificationStatus: 'queued' | 'failed' | 'indeterminate' | 'not_sent';
   notificationMessage: string;
   notificationRetryable: boolean;
+  canRetryRemoval: boolean;
+  canReconcile: boolean;
 }
 
-export async function adminDeleteUser(userId: string): Promise<{
+const adminDeleteUserResultSchema = z.object({
+  accountStatus: z.enum(['removed', 'not_removed', 'indeterminate']),
+  alreadyRemoved: z.boolean(),
+  notificationStatus: z.enum(['queued', 'failed', 'indeterminate', 'not_sent']),
+  notificationMessage: z.string(),
+  notificationRetryable: z.boolean(),
+  canRetryRemoval: z.boolean(),
+  canReconcile: z.boolean(),
+});
+
+function indeterminateRemovalResult(message: string): AdminDeleteUserResult {
+  return {
+    accountStatus: 'indeterminate',
+    alreadyRemoved: false,
+    notificationStatus: 'not_sent',
+    notificationMessage: message,
+    notificationRetryable: false,
+    canRetryRemoval: false,
+    canReconcile: true,
+  };
+}
+
+export async function adminDeleteUser(userId: string, action: 'remove' | 'reconcile' = 'remove'): Promise<{
   data: AdminDeleteUserResult | null;
   error: string | null;
 }> {
   try {
-    const data = await requestJson<AdminDeleteUserResult>(
+    const response = await fetchWithNetworkHandling(
       '/api/admin/users/remove',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      },
-      'Could not remove the account. Please try again.'
+        body: JSON.stringify({ userId, action }),
+      }
     );
-    return { data, error: null };
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      if (response.status >= 500) {
+        return {
+          data: indeterminateRemovalResult('The server response did not confirm the removal result. Reconcile the account before retrying.'),
+          error: null,
+        };
+      }
+      const message = typeof body === 'object' && body !== null && 'error' in body
+        && typeof body.error === 'string'
+        ? body.error
+        : 'Could not process the account-removal request.';
+      return { data: null, error: getErrorMessage(new Error(message), 'Could not process the account-removal request.') };
+    }
+
+    const parsed = adminDeleteUserResultSchema.safeParse(body);
+    if (!parsed.success) {
+      return {
+        data: indeterminateRemovalResult('The server returned an unrecognized result. Reconcile the account before retrying.'),
+        error: null,
+      };
+    }
+    return { data: parsed.data, error: null };
   } catch (error) {
-    return { data: null, error: getErrorMessage(error, 'Could not remove the account. Please try again.') };
+    if (isNetworkError(error)) {
+      return {
+        data: indeterminateRemovalResult('The server response was lost. Reconcile the account before retrying.'),
+        error: null,
+      };
+    }
+    return { data: null, error: getErrorMessage(error, 'Could not process the account-removal request.') };
   }
 }
 

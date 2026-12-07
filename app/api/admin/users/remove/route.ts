@@ -3,60 +3,68 @@ import { z } from 'zod';
 import { getAuthenticatedProfile } from '@/lib/supabase/authorization';
 import { createClient } from '@/lib/supabase/server';
 
-const requestSchema = z.object({ userId: z.string().uuid() });
+const requestSchema = z.object({
+  userId: z.string().uuid(),
+  action: z.enum(['remove', 'reconcile']).default('remove'),
+});
 const noStore = { headers: { 'Cache-Control': 'no-store' } };
-const fallbackNotificationMessage = 'The account was removed, but its notification email could not be queued.';
 
-type EmailJob = {
-  targetUserId: string;
+type RemovalRecord = {
+  accountStatus: 'removed' | 'not_removed' | 'indeterminate';
+  alreadyRemoved: boolean;
+  notificationStatus: 'pending' | 'sending' | 'queued' | 'failed' | 'indeterminate' | 'not_sent';
   recipientEmail: string | null;
   recipientName: string | null;
-  status: 'pending' | 'queued' | 'failed';
   failureCode: string | null;
 };
+
+type ClientNotificationStatus = 'queued' | 'failed' | 'indeterminate' | 'not_sent';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function parseEmailJob(data: unknown): EmailJob | null {
+function parseRemovalRecord(data: unknown): RemovalRecord | null {
   const row = Array.isArray(data) ? data[0] : data;
   if (!isRecord(row)
-    || typeof row.target_user_id !== 'string'
+    || (row.account_status !== 'removed' && row.account_status !== 'not_removed'
+      && row.account_status !== 'indeterminate')
+    || typeof row.already_removed !== 'boolean'
+    || (row.notification_status !== 'pending' && row.notification_status !== 'sending'
+      && row.notification_status !== 'queued' && row.notification_status !== 'failed'
+      && row.notification_status !== 'indeterminate' && row.notification_status !== 'not_sent')
     || (row.recipient_email !== null && typeof row.recipient_email !== 'string')
     || (row.recipient_name !== null && typeof row.recipient_name !== 'string')
-    || (row.status !== 'pending' && row.status !== 'queued' && row.status !== 'failed')
     || (row.failure_code !== null && typeof row.failure_code !== 'string')) {
     return null;
   }
 
   return {
-    targetUserId: row.target_user_id,
+    accountStatus: row.account_status,
+    alreadyRemoved: row.already_removed,
+    notificationStatus: row.notification_status,
     recipientEmail: row.recipient_email,
     recipientName: row.recipient_name,
-    status: row.status,
     failureCode: row.failure_code,
   };
 }
 
-async function getEmailJob(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
-  const { data, error } = await supabase.rpc('admin_get_account_removal_email', { p_user_id: userId });
+async function getRemovalStatus(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  const { data, error } = await supabase.rpc('admin_reconcile_account_removal', { p_user_id: userId });
   if (error) {
-    console.error('[admin-account-removal] Could not read notification record', { code: error.code });
-    return { job: null, error: true };
+    console.error('[admin-account-removal] Reconciliation failed', { code: error.code });
+    return { record: null, error };
   }
-  if (data === null) return { job: null, error: false };
-  const job = parseEmailJob(data);
-  if (job) return { job, error: false };
-  if (Array.isArray(data) && data.length === 0) return { job: null, error: false };
-  console.error('[admin-account-removal] Notification record had an invalid shape');
-  return { job: null, error: true };
+  const record = parseRemovalRecord(data);
+  if (record) return { record, error: null };
+  console.error('[admin-account-removal] Reconciliation returned an invalid status record');
+  return { record: null, error: null };
 }
 
-async function updateEmailJob(
+async function updateEmailStatus(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
-  status: 'queued' | 'failed',
+  status: 'sending' | 'queued' | 'failed' | 'indeterminate',
   details: { providerMessageId?: string; failureCode?: string } = {}
 ) {
   const { error } = await supabase.rpc('admin_update_account_removal_email', {
@@ -75,97 +83,97 @@ async function updateEmailJob(
   return true;
 }
 
-function notificationResponse(
-  alreadyRemoved: boolean,
-  notificationStatus: 'queued' | 'failed',
-  notificationMessage: string,
-  notificationRetryable = true
+function respond(
+  record: RemovalRecord,
+  message: string,
+  options: {
+    notificationStatus?: ClientNotificationStatus;
+    notificationRetryable?: boolean;
+    canRetryRemoval?: boolean;
+    canReconcile?: boolean;
+  } = {}
 ) {
+  const notificationStatus = options.notificationStatus
+    ?? (record.notificationStatus === 'queued' ? 'queued'
+      : record.notificationStatus === 'sending' || record.notificationStatus === 'indeterminate'
+        ? 'indeterminate'
+        : record.notificationStatus === 'not_sent' ? 'not_sent' : 'failed');
+
   return NextResponse.json({
-    accountRemoved: true,
-    alreadyRemoved,
+    accountStatus: record.accountStatus,
+    alreadyRemoved: record.alreadyRemoved,
     notificationStatus,
-    notificationMessage,
-    notificationRetryable,
+    notificationMessage: message,
+    notificationRetryable: options.notificationRetryable ?? false,
+    canRetryRemoval: options.canRetryRemoval ?? false,
+    canReconcile: options.canReconcile ?? record.accountStatus === 'indeterminate',
   }, noStore);
 }
 
-export async function POST(request: NextRequest) {
-  if (request.headers.get('origin') !== request.nextUrl.origin) {
-    return NextResponse.json({ error: 'Please submit this action from the SkillSphere admin dashboard.' }, {
-      status: 403,
-      ...noStore,
+function emptyRecord(accountStatus: RemovalRecord['accountStatus']): RemovalRecord {
+  return {
+    accountStatus,
+    alreadyRemoved: false,
+    notificationStatus: 'not_sent',
+    recipientEmail: null,
+    recipientName: null,
+    failureCode: null,
+  };
+}
+
+function removalFailureMessage(code: string | undefined) {
+  if (code === '23503') {
+    return 'A related database constraint prevented removal. No account data was deleted.';
+  }
+  if (code === '42501') {
+    return 'The database did not authorize this removal. No account data was deleted.';
+  }
+  return 'The database rejected the removal. The account remains active; review the server diagnostic before retrying.';
+}
+
+function responseError(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status, ...noStore });
+}
+
+async function dispatchEmail(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  record: RemovalRecord
+) {
+  if (record.notificationStatus === 'queued') {
+    return respond(record, 'The notification email was already queued by the provider.', {
+      notificationStatus: 'queued',
     });
   }
-
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return NextResponse.json({ error: 'The account-removal request was invalid.' }, { status: 400, ...noStore });
-  }
-
-  const authenticated = await getAuthenticatedProfile();
-  if (!authenticated) {
-    return NextResponse.json({ error: 'Please sign in again to continue.' }, { status: 401, ...noStore });
-  }
-  if (authenticated.profile.role !== 'admin') {
-    return NextResponse.json({ error: 'Administrator access is required.' }, { status: 403, ...noStore });
-  }
-
-  const supabase = await createClient();
-  const { userId } = parsed.data;
-  const existing = await getEmailJob(supabase, userId);
-  if (existing.error) {
-    return NextResponse.json({ error: 'Could not verify the account-removal status. No removal was attempted.' }, {
-      status: 503,
-      ...noStore,
+  if (record.notificationStatus === 'sending' || record.notificationStatus === 'indeterminate') {
+    return respond(record, 'Account removal is confirmed, but email delivery is indeterminate. Check the provider before retrying.', {
+      notificationStatus: 'indeterminate',
     });
   }
-
-  let alreadyRemoved = !!existing.job;
-  let job = existing.job;
-  if (!job) {
-    const { error } = await supabase.rpc('admin_remove_user', { p_user_id: userId });
-    if (error) {
-      console.error('[admin-account-removal] Account removal failed', { code: error.code });
-      return NextResponse.json({ error: 'The account could not be removed. No notification was sent.' }, {
-        status: 500,
-        ...noStore,
-      });
-    }
-
-    const created = await getEmailJob(supabase, userId);
-    if (created.error || !created.job) {
-      console.error('[admin-account-removal] Account removed without a readable notification record');
-      return notificationResponse(false, 'failed', fallbackNotificationMessage);
-    }
-    job = created.job;
-    alreadyRemoved = false;
-  }
-
-  if (job.status === 'queued') {
-    return notificationResponse(alreadyRemoved, 'queued', 'The notification email has already been queued.');
-  }
-  if (job.failureCode === 'missing_recipient' || !job.recipientEmail) {
-    return notificationResponse(
-      alreadyRemoved,
-      'failed',
-      'The account was removed, but no email address was available.',
-      false
-    );
+  if (record.failureCode === 'missing_recipient' || !record.recipientEmail) {
+    return respond(record, 'Account removal is confirmed, but no recipient email was available.', {
+      notificationStatus: 'failed',
+    });
   }
 
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.RESEND_FROM_EMAIL?.trim();
   if (!apiKey || !from) {
-    await updateEmailJob(supabase, userId, 'failed', { failureCode: 'missing_email_configuration' });
-    return notificationResponse(
-      alreadyRemoved,
-      'failed',
-      'The account was removed, but email delivery is not configured on the server.'
-    );
+    return respond(record, 'Account removal is confirmed, but email delivery is not configured on the server.', {
+      notificationStatus: 'failed',
+      notificationRetryable: true,
+    });
   }
 
-  const recipientName = job.recipientName?.trim() || 'there';
+  const markedSending = await updateEmailStatus(supabase, userId, 'sending');
+  if (!markedSending) {
+    return respond(record, 'Account removal is confirmed, but the email attempt could not be safely recorded.', {
+      notificationStatus: 'failed',
+      notificationRetryable: true,
+    });
+  }
+
+  const recipientName = record.recipientName?.trim() || 'there';
   const text = [
     `Dear ${recipientName},`,
     '',
@@ -192,7 +200,7 @@ export async function POST(request: NextRequest) {
       },
       body: JSON.stringify({
         from,
-        to: [job.recipientEmail],
+        to: [record.recipientEmail],
         subject: 'Important Notice Regarding Your SkillSphere Account',
         text,
       }),
@@ -202,37 +210,143 @@ export async function POST(request: NextRequest) {
     const failureCode = error instanceof Error && error.name === 'TimeoutError'
       ? 'provider_timeout'
       : 'provider_network_error';
-    console.error('[admin-account-removal] Email provider request failed', { failureCode });
-    await updateEmailJob(supabase, userId, 'failed', { failureCode });
-    return notificationResponse(
-      alreadyRemoved,
-      'failed',
-      'The account was removed, but the email provider could not be reached. You can retry the notification.'
-    );
+    console.error('[admin-account-removal] Provider response was indeterminate', { failureCode });
+    await updateEmailStatus(supabase, userId, 'indeterminate', { failureCode });
+    return respond(record, 'Account removal is confirmed, but email delivery is indeterminate. Check the provider before retrying.', {
+      notificationStatus: 'indeterminate',
+    });
   }
 
   const providerResult: unknown = await response.json().catch(() => null);
   const providerMessageId = isRecord(providerResult) && typeof providerResult.id === 'string'
     ? providerResult.id
     : null;
-  if (!response.ok || !providerMessageId) {
-    const failureCode = response.ok ? 'provider_unconfirmed' : `provider_http_${response.status}`;
-    console.error('[admin-account-removal] Email provider did not confirm acceptance', {
-      failureCode,
-      status: response.status,
+  if (response.ok && providerMessageId) {
+    const recorded = await updateEmailStatus(supabase, userId, 'queued', { providerMessageId });
+    if (!recorded) {
+      return respond(record, 'The email provider accepted the notification; its status record could not be updated.', {
+        notificationStatus: 'queued',
+      });
+    }
+    return respond(record, 'The notification email was accepted and queued by the provider.', {
+      notificationStatus: 'queued',
     });
-    await updateEmailJob(supabase, userId, 'failed', { failureCode });
-    return notificationResponse(
-      alreadyRemoved,
-      'failed',
-      'The account was removed, but the email provider did not confirm the notification. You can retry it.'
+  }
+
+  const ambiguousProviderResponse = response.status === 408 || response.status >= 500 || response.ok;
+  const failureCode = response.ok ? 'provider_unconfirmed' : `provider_http_${response.status}`;
+  console.error('[admin-account-removal] Email provider did not confirm delivery', {
+    failureCode,
+    status: response.status,
+  });
+  if (ambiguousProviderResponse) {
+    await updateEmailStatus(supabase, userId, 'indeterminate', { failureCode });
+    return respond(record, 'Account removal is confirmed, but email delivery is indeterminate. Check the provider before retrying.', {
+      notificationStatus: 'indeterminate',
+    });
+  }
+
+  const recorded = await updateEmailStatus(supabase, userId, 'failed', { failureCode });
+  return respond(record, recorded
+    ? 'Account removal is confirmed, but the email provider rejected the notification. You can retry the email.'
+    : 'Account removal is confirmed, but the email status could not be recorded. Reconcile it before retrying.', {
+    notificationStatus: recorded ? 'failed' : 'indeterminate',
+    notificationRetryable: recorded,
+  });
+}
+
+export async function POST(request: NextRequest) {
+  if (request.headers.get('origin') !== request.nextUrl.origin) {
+    return responseError('Please submit this action from the SkillSphere admin dashboard.', 403);
+  }
+
+  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return responseError('The account-removal request was invalid.', 400);
+
+  const authenticated = await getAuthenticatedProfile();
+  if (!authenticated) return responseError('Please sign in again to continue.', 401);
+  if (authenticated.profile.role !== 'admin') {
+    return responseError('Administrator access is required.', 403);
+  }
+
+  const supabase = await createClient();
+  const { userId, action } = parsed.data;
+  let record: RemovalRecord | null = null;
+  let alreadyRemoved = false;
+
+  if (action === 'reconcile') {
+    const reconciled = await getRemovalStatus(supabase, userId);
+    if (!reconciled.record) {
+      return respond(
+        emptyRecord('indeterminate'),
+        'The account status is still indeterminate. Do not retry removal until it can be reconciled.',
+        { notificationStatus: 'indeterminate', canReconcile: false }
+      );
+    }
+    record = reconciled.record;
+  } else {
+    const { data, error } = await supabase.rpc('admin_remove_user_with_notification', { p_user_id: userId });
+    if (!error) record = parseRemovalRecord(data);
+    if (error || !record) {
+      const code = error?.code;
+      console.error('[admin-account-removal] Removal RPC did not return a confirmed result', { code });
+      if (code === 'PGRST202') {
+        return respond(
+          emptyRecord('not_removed'),
+          'The account-removal database migration is unavailable. No deletion was attempted; apply the required Supabase migration.',
+          { notificationStatus: 'not_sent' }
+        );
+      }
+
+      const reconciled = await getRemovalStatus(supabase, userId);
+      if (!reconciled.record) {
+        return respond(
+          emptyRecord('indeterminate'),
+          'The removal status could not be established. Do not retry removal until the account is reconciled.',
+          { notificationStatus: 'indeterminate', canReconcile: true }
+        );
+      }
+      record = reconciled.record;
+      alreadyRemoved = record.accountStatus === 'removed';
+      if (record.accountStatus === 'not_removed') {
+        const message = record.failureCode === 'account_protected'
+          ? 'Administrator accounts cannot be removed through this workflow.'
+          : error ? removalFailureMessage(code) : 'The account remains active. Reconciliation confirmed that removal did not commit.';
+        return respond(record, message, {
+          notificationStatus: 'not_sent',
+          canRetryRemoval: record.failureCode !== 'account_protected',
+        });
+      }
+    }
+  }
+
+  if (!record) {
+    return respond(
+      emptyRecord('indeterminate'),
+      'The removal status could not be established. Do not retry removal until the account is reconciled.',
+      { notificationStatus: 'indeterminate', canReconcile: true }
     );
   }
 
-  await updateEmailJob(supabase, userId, 'queued', { providerMessageId });
-  return notificationResponse(
-    alreadyRemoved,
-    'queued',
-    'The notification email was accepted and queued by the email provider.'
-  );
+  if (record.accountStatus === 'not_removed') {
+    const protectedAccount = record.failureCode === 'account_protected';
+    return respond(record, protectedAccount
+      ? 'Administrator accounts cannot be removed through this workflow.'
+      : 'The account still exists. Reconciliation confirmed it was not removed; you may safely retry.', {
+      notificationStatus: 'not_sent',
+      canRetryRemoval: !protectedAccount,
+    });
+  }
+  if (record.accountStatus === 'indeterminate') {
+    return respond(
+      record,
+      'The removal status could not be established. Do not retry removal until the account is reconciled.',
+      { notificationStatus: 'indeterminate', canReconcile: true }
+    );
+  }
+
+  if (alreadyRemoved && action === 'remove') {
+    record = { ...record, alreadyRemoved: true };
+  }
+  return dispatchEmail(supabase, userId, record);
 }
