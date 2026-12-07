@@ -248,8 +248,8 @@ function RecommendationForm({
       <div className="flex items-center gap-3 p-3.5 rounded-lg bg-ink-100 border border-ink-200">
         <Avatar src={student.avatar ?? undefined} name={student.name} size="sm" />
         <div className="flex-1 min-w-0">
-          <p className="font-semibold text-ink text-sm truncate">{student.name}</p>
-          <p className="text-xs text-ink-400 truncate">{student.profile.learningGoal || 'No goal specified'}</p>
+          <p className="break-words font-semibold text-ink text-sm">{student.name}</p>
+          <p className="break-words text-xs text-ink-400">{student.profile.learningGoal || 'No goal specified'}</p>
         </div>
         <div className="text-right text-xs text-ink-400 shrink-0">
           <span>{new Date().toLocaleDateString()}</span>
@@ -549,7 +549,7 @@ export function MentorStudentRecommendations() {
           onClick={() => setActiveTab('students')}
           className={`px-4 py-2.5 text-sm font-medium transition-colors ${
             activeTab === 'students'
-              ? 'text-brand border-b-2 border-brand font-semibold'
+              ? 'text-brand-800 border-b-2 border-brand-800 font-semibold'
               : 'text-ink-400 hover:text-ink'
           }`}
         >
@@ -559,7 +559,7 @@ export function MentorStudentRecommendations() {
           onClick={() => setActiveTab('submitted')}
           className={`px-4 py-2.5 text-sm font-medium transition-colors ${
             activeTab === 'submitted'
-              ? 'text-brand border-b-2 border-brand font-semibold'
+              ? 'text-brand-800 border-b-2 border-brand-800 font-semibold'
               : 'text-ink-400 hover:text-ink'
           }`}
         >
@@ -570,7 +570,7 @@ export function MentorStudentRecommendations() {
       {/* Loading state */}
       {loading && (
         <div className="flex flex-col items-center justify-center py-20 gap-3">
-          <Loader2 className="w-8 h-8 text-brand animate-spin" />
+          <Loader2 className="w-8 h-8 text-brand-800 animate-spin" />
           <p className="text-sm text-ink-400">Loading student data…</p>
         </div>
       )}
@@ -620,9 +620,9 @@ export function MentorStudentRecommendations() {
                     <div className="flex items-start gap-3 mb-3">
                       <Avatar src={s.avatar ?? undefined} name={s.name} />
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-ink truncate">{s.name}</h3>
+                        <h3 className="break-words font-semibold text-ink">{s.name}</h3>
                         {s.profile.learningGoal && (
-                          <p className="text-xs text-brand truncate flex items-center gap-1 mt-0.5">
+                          <p className="text-xs text-brand-800 break-words flex items-center gap-1 mt-0.5">
                             <Target className="w-3 h-3" /> {s.profile.learningGoal}
                           </p>
                         )}
@@ -641,7 +641,7 @@ export function MentorStudentRecommendations() {
                     )}
 
                     {s.profile.bio && (
-                      <p className="text-xs text-ink-400 line-clamp-2 mb-3">{s.profile.bio}</p>
+                      <p className="break-words whitespace-pre-line text-xs text-ink-400 mb-3">{s.profile.bio}</p>
                     )}
 
                     {/* Skills */}

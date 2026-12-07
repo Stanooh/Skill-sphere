@@ -77,7 +77,7 @@ export function CertificationEvidence({ certification, children }: {
         </dl>
       )}
       {certification.verificationUrl && isValidMentorEvidenceUrl(certification.verificationUrl) && (
-        <a href={certification.verificationUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand underline">
+        <a href={certification.verificationUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-800 underline">
           Open verification URL
         </a>
       )}
@@ -104,7 +104,7 @@ export function CertificationEvidence({ certification, children }: {
         <div className="space-y-2">
           <iframe src={previewUrl} title={'PDF certificate for ' + certification.name}
             referrerPolicy="no-referrer" className="h-[32rem] w-full rounded-lg border border-ink-200" />
-          <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand underline">
+          <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand-800 underline">
             Open PDF in a new tab
           </a>
         </div>

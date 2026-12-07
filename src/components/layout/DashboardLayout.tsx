@@ -390,7 +390,7 @@ export function DashboardLayout({ children, title, restricted = false, variant }
                       <Link
                         href="/notifications"
                         onClick={closeNotif}
-                        className="text-xs font-medium text-brand-700 hover:underline whitespace-nowrap"
+                        className="text-xs font-medium text-brand-800 hover:underline whitespace-nowrap"
                       >
                         View all
                       </Link>

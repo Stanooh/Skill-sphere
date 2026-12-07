@@ -58,7 +58,7 @@ export function ConversationList({
       {/* Header & Search */}
       <div className="p-4 border-b border-ink-200">
         <h2 className="text-lg font-bold text-ink mb-3 flex items-center gap-2">
-          <MessageSquare className="w-5 h-5 text-brand" />
+          <MessageSquare className="w-5 h-5 text-brand-800" />
           Messages
         </h2>
         <div className="relative">

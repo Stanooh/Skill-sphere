@@ -189,7 +189,7 @@ export function ChatView({
           <p role="alert" className="text-sm text-red-600">{loadError}</p>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-8 space-y-3">
-            <div className="w-12 h-12 rounded-full bg-brand/10 flex items-center justify-center text-brand">
+            <div className="w-12 h-12 rounded-full bg-brand/10 flex items-center justify-center text-brand-800">
               <MessageSquare className="w-6 h-6" />
             </div>
             <p className="text-base font-semibold text-ink">No messages yet</p>
@@ -225,7 +225,7 @@ export function ChatView({
                     {isMe && (
                       <span>
                         {msg.readAt ? (
-                          <CheckCheck className="w-3 h-3 text-brand-200 inline" />
+                          <CheckCheck className="w-3 h-3 text-brand-900 inline" />
                         ) : (
                           <Check className="w-3 h-3 text-white/60 inline" />
                         )}

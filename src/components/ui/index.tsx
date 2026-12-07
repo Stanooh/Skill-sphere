@@ -39,7 +39,7 @@ export function Tabs({
           onClick={() => onChange(tab.id)}
           className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
             active === tab.id
-              ? 'border-brand text-brand-300'
+              ? 'border-brand-800 text-brand-800'
               : 'border-transparent text-ink-400 hover:text-ink-600 hover:border-ink-200'
           }`}
         >

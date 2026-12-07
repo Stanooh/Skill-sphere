@@ -263,7 +263,7 @@ function MentorProfileContent({
     return (
       <DashboardLayout>
         <div className="py-24 text-center">
-          <div className="w-10 h-10 border-3 border-[#3770FF] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-10 h-10 border-3 border-brand-800 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-sm font-medium text-ink-500">Loading mentor profile...</p>
         </div>
       </DashboardLayout>
@@ -336,7 +336,7 @@ function MentorProfileContent({
                 Edit Profile
               </Button>
               <Link href={`/mentors/${user.id}`} target="_blank">
-                <Button variant="ghost" size="sm" className="flex items-center gap-1.5 text-[#3770FF]">
+                <Button variant="ghost" size="sm" className="flex items-center gap-1.5 text-brand-800">
                   <ExternalLink className="w-4 h-4" />
                   View Public Page
                 </Button>
@@ -489,7 +489,7 @@ function MentorProfileContent({
                     <button
                       type="button"
                       onClick={handleSelectAllSkills}
-                      className="text-xs font-semibold text-[#3770FF] hover:underline"
+                      className="text-xs font-semibold text-brand-800 hover:underline"
                     >
                       {selectedSkillIds.length === verifiedCompetencies.length ? 'Deselect All' : 'Select All'}
                     </button>
@@ -512,18 +512,18 @@ function MentorProfileContent({
                           onClick={() => toggleSkill(comp.skillId)}
                           className={`flex items-center gap-2 p-3 rounded-xl border text-left text-xs font-medium transition-all ${
                             isSelected
-                              ? 'bg-[#EBF2FF] border-[#3770FF] text-[#3770FF] shadow-xs'
+                              ? 'bg-brand-50 border-brand-800 text-brand-900 shadow-xs'
                               : 'bg-ink-100/60 border-ink-200 text-ink-400 hover:border-brand-300'
                           }`}
                         >
                           <div
                             className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
-                              isSelected ? 'bg-[#3770FF] border-[#3770FF] text-white' : 'border-ink-300 bg-ink-50'
+                              isSelected ? 'bg-brand border-brand text-white' : 'border-ink-300 bg-ink-50'
                             }`}
                           >
                             {isSelected && <span className="text-[10px] font-bold">✓</span>}
                           </div>
-                          <span className="truncate">{comp.skillName}</span>
+                          <span className="min-w-0 break-words">{comp.skillName}</span>
                         </button>
                       );
                     })}
@@ -567,7 +567,7 @@ function MentorProfileContent({
                         onClick={() => toggleLearnerLevel(level)}
                         className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
                           isSelected
-                            ? 'bg-[#3770FF] text-white border-[#3770FF] shadow-sm'
+                            ? 'bg-brand text-white border-brand shadow-sm'
                             : 'bg-ink-100/60 text-ink-400 border-ink-200 hover:border-brand-300'
                         }`}
                       >
@@ -639,7 +639,7 @@ function MentorProfileContent({
                   variant="primary"
                   size="lg"
                   disabled={saving || uploadingPhoto}
-                  className="flex-1 sm:flex-none sm:min-w-[180px] bg-[#3770FF] hover:bg-[#2c5ad4] text-white"
+                  className="flex-1 sm:flex-none sm:min-w-[180px]"
                 >
                   {saving ? 'Saving Profile...' : uploadingPhoto ? 'Uploading Photo...' : 'Save Profile'}
                 </Button>
@@ -672,7 +672,7 @@ function MentorProfileContent({
           {/* Right Column: Live Generated Public Profile Preview */}
           <div className="lg:col-span-5 sticky top-6 space-y-3">
             <div className="flex items-center gap-2 text-ink-400 font-semibold text-xs uppercase tracking-wider">
-              <Eye className="w-4 h-4 text-[#3770FF]" />
+              <Eye className="w-4 h-4 text-brand-800" />
               <span>Live Public Profile Preview</span>
             </div>
 

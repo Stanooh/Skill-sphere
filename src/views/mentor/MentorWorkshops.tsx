@@ -135,7 +135,7 @@ export function MentorWorkshopsPage() {
                     </div>
 
                     <h3 className="font-semibold text-ink text-lg mb-1">{workshop.title}</h3>
-                    <p className="text-sm text-ink-400 line-clamp-2 mb-4">{workshop.description}</p>
+                    <p className="break-words whitespace-pre-line text-sm text-ink-400 mb-4">{workshop.description}</p>
 
                     <div className="space-y-1.5 text-xs text-ink-400 mb-4">
                       <div className="flex items-center gap-2">

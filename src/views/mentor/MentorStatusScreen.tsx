@@ -98,7 +98,7 @@ export function MentorStatusScreen({
             config.variant === 'green' ? 'bg-emerald-950 text-emerald-400' :
             config.variant === 'amber' ? 'bg-amber-950 text-amber-400' :
             config.variant === 'red' ? 'bg-red-950 text-red-400' :
-            config.variant === 'brand' ? 'bg-brand-900 text-brand-300' :
+            config.variant === 'brand' ? 'bg-brand-900 text-brand-200' :
             'bg-ink-100 text-ink-400'
           }`}>
             <Icon className="w-8 h-8" />

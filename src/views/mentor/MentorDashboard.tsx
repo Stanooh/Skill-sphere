@@ -132,7 +132,7 @@ export function MentorDashboard() {
           ) : (
             <>
               <AlertCircle className="h-7 w-7 text-red-500" aria-hidden="true" />
-              <p className="font-semibold text-ink-900">Unable to load your dashboard</p>
+              <p className="font-semibold text-ink">Unable to load your dashboard</p>
               <p className="text-sm text-ink-500">Please refresh the page to try again.</p>
             </>
           )}
@@ -181,7 +181,7 @@ export function MentorDashboard() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-ink-500">Profile</p>
-            <p className="text-sm font-semibold text-ink-900">{profileComplete ? 'Ready for learners' : 'Needs completion'}</p>
+            <p className="text-sm font-semibold text-ink">{profileComplete ? 'Ready for learners' : 'Needs completion'}</p>
           </div>
           <Badge variant={profileComplete ? 'green' : 'amber'}>{profileComplete ? 'Complete' : 'Incomplete'}</Badge>
         </div>
@@ -191,7 +191,7 @@ export function MentorDashboard() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-ink-500">Availability</p>
-            <p className="text-sm font-semibold text-ink-900">{availability ?? 'Not set up'}</p>
+            <p className="text-sm font-semibold text-ink">{availability ?? 'Not set up'}</p>
           </div>
         </div>
         <div className="flex items-center gap-3 bg-white px-4 py-4">
@@ -200,19 +200,19 @@ export function MentorDashboard() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-ink-500">Mentor access</p>
-            <p className="text-sm font-semibold text-ink-900">Approved workspace</p>
+            <p className="text-sm font-semibold text-ink">Approved workspace</p>
           </div>
         </div>
       </section>
 
       {!profileComplete && (
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4" role="status">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-amber-900">Complete your mentor profile</p>
-            <p className="mt-1 text-sm text-amber-800">A complete profile helps learners understand your expertise and mentorship style.</p>
+            <p className="font-semibold text-amber-200">Complete your mentor profile</p>
+            <p className="mt-1 text-sm text-amber-200">A complete profile helps learners understand your expertise and mentorship style.</p>
           </div>
-          <Link href="/mentor/profile" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-amber-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
+          <Link href="/mentor/profile" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-amber-200 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
             Update profile <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
@@ -222,7 +222,7 @@ export function MentorDashboard() {
         <section className="card overflow-hidden lg:col-span-3" aria-labelledby="upcoming-sessions-heading">
           <div className="flex items-center justify-between gap-4 border-b border-ink-100 px-5 py-4">
             <div className="min-w-0">
-              <h2 id="upcoming-sessions-heading" className="text-lg font-bold text-ink-900">Upcoming sessions</h2>
+              <h2 id="upcoming-sessions-heading" className="text-lg font-bold text-ink">Upcoming sessions</h2>
               <p className="mt-0.5 text-sm text-ink-500">Your confirmed mentorship schedule</p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
@@ -251,12 +251,12 @@ export function MentorDashboard() {
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <time dateTime={session.scheduledDate} className="flex w-12 shrink-0 flex-col items-center border-r border-ink-100 pr-3 text-center">
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{formatSessionDay(session.scheduledDate)}</span>
-                      <span className="text-sm font-bold text-ink-900">{formatSessionDate(session.scheduledDate)}</span>
+                      <span className="text-sm font-bold text-ink">{formatSessionDate(session.scheduledDate)}</span>
                     </time>
                     <Avatar src={session.learnerAvatar} name={session.learnerName || 'SkillSphere Learner'} size="sm" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink-900">{session.title}</p>
-                      <p className="mt-0.5 truncate text-xs text-ink-500">
+                      <p className="break-words text-sm font-semibold text-ink">{session.title}</p>
+                      <p className="mt-0.5 break-words text-xs text-ink-500">
                         with <span className="font-medium text-ink-700">{session.learnerName || 'SkillSphere Learner'}</span>
                         {' · '}{session.durationMinutes} min
                       </p>
@@ -272,7 +272,7 @@ export function MentorDashboard() {
         <section className="card overflow-hidden lg:col-span-2" aria-labelledby="pending-requests-heading">
           <div className="flex items-center justify-between gap-3 border-b border-ink-100 px-5 py-4">
             <div className="min-w-0">
-              <h2 id="pending-requests-heading" className="text-lg font-bold text-ink-900">Mentorship requests</h2>
+              <h2 id="pending-requests-heading" className="text-lg font-bold text-ink">Mentorship requests</h2>
               <p className="mt-0.5 text-sm text-ink-500">Learners waiting for your response</p>
             </div>
             <Badge variant={pendingRequests.length > 0 ? 'amber' : 'gray'}>{pendingRequests.length} pending</Badge>
@@ -290,8 +290,8 @@ export function MentorDashboard() {
                 <li key={request.id} className="flex items-start gap-3 px-5 py-4">
                   <Avatar src={request.learnerAvatar} name={request.learnerName || 'SkillSphere Learner'} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-ink-900">{request.title}</p>
-                    <p className="mt-1 truncate text-xs text-ink-500">{request.learnerName || 'SkillSphere Learner'}</p>
+                    <p className="break-words text-sm font-semibold text-ink">{request.title}</p>
+                    <p className="mt-1 break-words text-xs text-ink-500">{request.learnerName || 'SkillSphere Learner'}</p>
                     <p className="mt-1 text-xs text-ink-400">
                       {formatSessionDate(request.scheduledDate)} · {request.durationMinutes} min
                     </p>
@@ -321,7 +321,7 @@ export function MentorDashboard() {
         <section className="card p-5 lg:col-span-3" aria-labelledby="workshops-heading">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <h2 id="workshops-heading" className="text-lg font-bold text-ink-900">My workshops</h2>
+              <h2 id="workshops-heading" className="text-lg font-bold text-ink">My workshops</h2>
               <p className="mt-0.5 text-sm text-ink-500">Your workshop activity</p>
             </div>
             <Link href="/mentor/workshops" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800">
@@ -347,7 +347,7 @@ export function MentorDashboard() {
                 return (
                   <li key={workshop.id} className="flex flex-col gap-2 py-3 first:pt-1 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink-900">{workshop.title}</p>
+                      <p className="break-words text-sm font-semibold text-ink">{workshop.title}</p>
                       <p className="mt-1 text-xs text-ink-500">
                         {formatWorkshopDate(workshop.date)} · {workshop.registeredCount}/{workshop.capacity} registered
                       </p>
@@ -362,7 +362,7 @@ export function MentorDashboard() {
 
         <section className="card p-5 lg:col-span-2" aria-labelledby="supporting-tools-heading">
           <div className="mb-3">
-            <h2 id="supporting-tools-heading" className="text-lg font-bold text-ink-900">Supporting tools</h2>
+            <h2 id="supporting-tools-heading" className="text-lg font-bold text-ink">Supporting tools</h2>
             <p className="mt-0.5 text-sm text-ink-500">Stay connected and support learners</p>
           </div>
           <nav aria-label="Mentor tools" className="divide-y divide-ink-100">
@@ -371,7 +371,7 @@ export function MentorDashboard() {
                 <Star className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-ink-900">Student recommendations</span>
+                <span className="block text-sm font-semibold text-ink">Student recommendations</span>
                 <span className="mt-0.5 block text-xs text-ink-500">Review learners and publish recommendations</span>
               </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -381,7 +381,7 @@ export function MentorDashboard() {
                 <MessageSquare className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-ink-900">Messages</span>
+                <span className="block text-sm font-semibold text-ink">Messages</span>
                 <span className="mt-0.5 block text-xs text-ink-500">Continue learner conversations</span>
               </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -391,7 +391,7 @@ export function MentorDashboard() {
                 <UserCircle className="h-4 w-4" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-ink-900">Profile & availability</span>
+                <span className="block text-sm font-semibold text-ink">Profile & availability</span>
                 <span className="mt-0.5 block text-xs text-ink-500">Update your mentor details and schedule</span>
               </span>
               <ArrowRight className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -403,7 +403,7 @@ export function MentorDashboard() {
       <section className="card mt-6 p-5" aria-labelledby="written-recommendations-heading">
         <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h2 id="written-recommendations-heading" className="text-lg font-bold text-ink-900">My written recommendations</h2>
+            <h2 id="written-recommendations-heading" className="text-lg font-bold text-ink">My written recommendations</h2>
             <p className="mt-0.5 text-sm text-ink-500">Professional recommendations you have written for learners</p>
           </div>
           <Link href="/mentor/student-recommendations" className="inline-flex min-h-10 shrink-0 items-center gap-1 self-start text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800 sm:self-auto">
@@ -420,7 +420,7 @@ export function MentorDashboard() {
           <div className="flex flex-col items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-start gap-2.5">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
-              <p role="alert" className="break-words text-sm text-red-800">{currentRecommendationsState.message}</p>
+              <p role="alert" className="break-words text-sm text-red-200">{currentRecommendationsState.message}</p>
             </div>
             <button
               type="button"
@@ -480,7 +480,7 @@ export function MentorDashboard() {
 
       <section className="mt-6" aria-label="Mentor reviews">
         <div className="mb-3">
-          <h2 className="text-lg font-bold text-ink-900">Reviews & ratings</h2>
+          <h2 className="text-lg font-bold text-ink">Reviews & ratings</h2>
           <p className="mt-0.5 text-sm text-ink-500">Feedback shared by learners you have supported</p>
         </div>
         <div className="grid gap-5 lg:grid-cols-3">
@@ -488,7 +488,7 @@ export function MentorDashboard() {
             <div className="flex items-center gap-4">
               <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Overall rating</p>
-                <p className="mt-1 text-3xl font-bold text-ink-900">{totalReviews > 0 ? averageRating.toFixed(1) : '—'}</p>
+                <p className="mt-1 text-3xl font-bold text-ink">{totalReviews > 0 ? averageRating.toFixed(1) : '—'}</p>
               </div>
               <div className="min-w-0">
                 <div role="img" aria-label={`${averageRating.toFixed(1)} out of 5 stars`} className="flex items-center gap-0.5">
@@ -530,7 +530,7 @@ export function MentorDashboard() {
           <div className="card p-5 lg:col-span-2">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-ink-900">Learner reviews</h3>
+                <h3 className="font-bold text-ink">Learner reviews</h3>
                 <p className="mt-0.5 text-xs text-ink-500">Most recent feedback</p>
               </div>
               <Badge variant="gray">{reviews.length} total</Badge>
@@ -549,7 +549,7 @@ export function MentorDashboard() {
                     <Avatar src={review.learnerAvatar} name={review.learnerName || 'SkillSphere Learner'} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <p className="text-sm font-semibold text-ink-900">{review.learnerName || 'SkillSphere Learner'}</p>
+                        <p className="text-sm font-semibold text-ink">{review.learnerName || 'SkillSphere Learner'}</p>
                         <time dateTime={review.createdAt} className="text-xs text-ink-400">
                           {new Date(review.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                         </time>
