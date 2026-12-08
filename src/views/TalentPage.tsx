@@ -192,7 +192,7 @@ export function TalentPage() {
             </span>
             <button
               onClick={clearFilters}
-              className="text-brand-300 hover:text-brand-200 flex items-center gap-1 font-medium"
+              className="text-brand-300 hover:text-brand-900 flex items-center gap-1 font-medium"
             >
               <X className="w-3.5 h-3.5" /> Clear all filters
             </button>
@@ -277,7 +277,7 @@ export function TalentPage() {
                   {/* Mentor Recommendation Highlights */}
                   {acceptedRecs.length > 0 && (
                     <div className="p-3 rounded-lg bg-ink-100 border border-ink-200 mb-4 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs font-semibold text-brand-200">
+                      <div className="flex items-center justify-between text-xs font-semibold text-brand-300">
                         <span className="flex items-center gap-1">
                           <Star className="w-3.5 h-3.5 text-brand" /> Mentor Endorsed
                         </span>

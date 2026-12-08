@@ -283,7 +283,7 @@ export function DashboardLayout({ children, title, restricted = false, variant }
     <div className="min-h-screen bg-ink-50 flex">
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 h-[100dvh] lg:h-screen w-64 bg-ink-800 border-r border-ink-200 flex flex-col z-40 transition-transform duration-200 ${
+        className={`surface-sidebar fixed lg:sticky top-0 left-0 h-[100dvh] lg:h-screen w-64 border-r border-ink-200 flex flex-col z-40 transition-transform duration-200 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -341,7 +341,7 @@ export function DashboardLayout({ children, title, restricted = false, variant }
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar */}
-        <header className="sticky top-0 z-20 bg-ink-800 border-b border-ink-200 px-4 lg:px-8 py-3.5 flex items-center justify-between">
+        <header className="surface-navigation sticky top-0 z-20 border-b border-ink-200 px-4 lg:px-8 py-3.5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(!mobileOpen)}

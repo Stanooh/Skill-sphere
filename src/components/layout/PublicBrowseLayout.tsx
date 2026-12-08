@@ -12,7 +12,7 @@ export function PublicBrowseLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-ink-50">
       <PublicNavigation />
 
       <section className="max-w-6xl mx-auto px-4 lg:px-8 pt-10 lg:pt-14 pb-6">

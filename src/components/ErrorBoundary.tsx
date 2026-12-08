@@ -28,16 +28,18 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif', color: '#273339' }}>
+        <div style={{ minHeight: '100vh', padding: '2rem', fontFamily: 'system-ui, sans-serif', color: 'var(--text-primary)', background: 'var(--background)' }}>
           <h1 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '1rem' }}>
             Something went wrong
           </h1>
-          <p style={{ color: '#6B7C84', marginBottom: '1rem' }}>
+          <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>
             The app encountered an error while loading. Try clearing your browser&apos;s local storage
             and refreshing the page.
           </p>
           <pre style={{
-            background: '#F5F7F8',
+            background: 'var(--surface-card)',
+            color: 'var(--text-secondary)',
+            border: '1px solid var(--border)',
             padding: '1rem',
             borderRadius: '0.5rem',
             fontSize: '0.875rem',
@@ -58,8 +60,8 @@ export class ErrorBoundary extends Component<Props, State> {
             style={{
               marginTop: '1rem',
               padding: '0.5rem 1rem',
-              background: '#3770FF',
-              color: 'white',
+              background: 'var(--brand)',
+              color: 'var(--on-brand)',
               border: 'none',
               borderRadius: '0.375rem',
               cursor: 'pointer',

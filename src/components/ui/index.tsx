@@ -95,7 +95,7 @@ export function StatCard({
           <p className="text-2xl font-bold text-ink mt-1">{value}</p>
           {sublabel && <p className="text-xs text-ink-400 mt-1">{sublabel}</p>}
         </div>
-        <div className="w-10 h-10 rounded-lg bg-brand-900 flex items-center justify-center text-brand-300">
+        <div className="w-10 h-10 rounded-lg bg-brand-900 flex items-center justify-center text-brand-200">
           {icon}
         </div>
       </div>

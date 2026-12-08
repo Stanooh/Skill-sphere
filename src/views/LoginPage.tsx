@@ -108,9 +108,9 @@ export function LoginPage() {
       title="Sign in"
       description="Enter your credentials to continue your learning journey."
       footer={
-        <p className="mt-7 text-center text-sm text-[#6b7280]">
+        <p className="mt-7 text-center text-sm text-ink-400">
           Don&apos;t have an account?{' '}
-          <Link href={registrationHref} className="font-semibold text-[#980868] hover:underline">
+          <Link href={registrationHref} className="font-semibold text-brand hover:underline">
             Create an account
           </Link>
         </p>
@@ -131,7 +131,6 @@ export function LoginPage() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          className="border-[#e5e7eb] bg-[#ffffff] text-[#101010] placeholder-[#9ca3af] focus:border-[#980868] focus:ring-[#ffd0e8]"
           required
         />
 
@@ -141,17 +140,16 @@ export function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Enter your password"
-          className="border-[#e5e7eb] bg-[#ffffff] text-[#101010] placeholder-[#9ca3af] focus:border-[#980868] focus:ring-[#ffd0e8]"
           required
         />
 
         <div className="-mt-2 flex justify-end">
-          <Link href="/forgot-password" className="text-sm font-semibold text-[#980868] hover:underline">
+          <Link href="/forgot-password" className="text-sm font-semibold text-brand hover:underline">
             Forgot password?
           </Link>
         </div>
 
-        <Button type="submit" fullWidth size="lg" disabled={isSubmitting} className="mt-2 !rounded-xl !bg-[#980868] !py-3.5 hover:!bg-[#810657]">
+        <Button type="submit" fullWidth size="lg" disabled={isSubmitting} className="mt-2 !rounded-xl !py-3.5">
           {isSubmitting ? 'Signing in...' : 'Sign In'}
         </Button>
       </form>

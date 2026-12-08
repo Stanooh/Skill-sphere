@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Providers } from '@/components/Providers';
 import './globals.css';
 
@@ -11,6 +11,11 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'SkillSphere',
   description: 'Skill-sharing, mentorship, and personalized learning.',
+};
+
+export const viewport: Viewport = {
+  themeColor: '#0F183D',
+  colorScheme: 'dark',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

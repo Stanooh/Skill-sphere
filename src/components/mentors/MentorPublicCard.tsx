@@ -76,8 +76,8 @@ export function MentorPublicCard({
             {professionalHeadline || 'Professional title not added yet'}
           </p>
           <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e6f7ef] text-[#107544] text-xs sm:text-sm font-semibold border border-[#bbf0d6]">
-              <CheckCircle2 className="w-4 h-4 text-[#107544] fill-[#bbf0d6]" />
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-800/70 bg-emerald-950/60 px-3 py-1 text-xs font-semibold text-emerald-300 sm:text-sm">
+              <CheckCircle2 className="h-4 w-4 fill-emerald-950 text-emerald-300" />
               <span>Verified mentor</span>
             </div>
             {availability && (
@@ -104,7 +104,7 @@ export function MentorPublicCard({
       {/* Expertise */}
       <div className="mb-6">
         <div className="flex items-center gap-2 font-bold text-ink text-base sm:text-lg mb-3">
-          <Code2 className="w-5 h-5 text-[#3770FF]" />
+          <Code2 className="w-5 h-5 text-brand-700" />
           <span>Expertise</span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -112,7 +112,7 @@ export function MentorPublicCard({
             skills.map((skill) => (
               <span
                 key={skill.id || skill.name}
-                className="inline-flex items-center px-4 py-1.5 rounded-full text-sm font-medium bg-[#EBF2FF] text-[#3770FF]"
+                className="inline-flex items-center rounded-full bg-brand-50 px-4 py-1.5 text-sm font-medium text-brand-900"
               >
                 {skill.name}
               </span>
@@ -176,8 +176,8 @@ export function MentorPublicCard({
       </div>
 
       {isPreview && (
-        <div className="bg-[#EBF2FF] border border-[#d4e3ff] rounded-2xl p-3 text-center mt-6">
-          <div className="font-semibold text-[#3770FF] flex items-center justify-center gap-1.5 text-sm">
+        <div className="mt-6 rounded-2xl border border-brand-200 bg-brand-50 p-3 text-center">
+          <div className="flex items-center justify-center gap-1.5 text-sm font-semibold text-brand-900">
             <Eye className="w-4 h-4" />
             <span>Live profile preview</span>
           </div>

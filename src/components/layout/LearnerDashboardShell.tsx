@@ -209,12 +209,12 @@ export function LearnerDashboardShell({
 
   return (
     <div className="flex min-h-dvh bg-ink-50">
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-ink-200/80 bg-ink-800 lg:flex">
+      <aside className="surface-sidebar sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-ink-200/80 lg:flex">
         <LearnerSidebar {...sidebar} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-ink-200/80 bg-ink-800">
+        <header className="surface-navigation sticky top-0 z-20 border-b border-ink-200/80">
           <div className="mx-auto flex h-16 w-full max-w-[1380px] items-center justify-between gap-3 px-4 sm:px-6 xl:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <Drawer.Root open={mobileOpen} onOpenChange={onMobileOpenChange} swipeDirection="left">
@@ -224,7 +224,7 @@ export function LearnerDashboardShell({
                 <Drawer.Portal>
                   <Drawer.Backdrop className="fixed inset-0 z-40 bg-ink-900/75 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-safe:transition-opacity motion-safe:duration-200" />
                   <Drawer.Viewport className="pointer-events-none fixed inset-0 z-50">
-                    <Drawer.Popup className="pointer-events-auto flex h-full max-w-full w-[min(18rem,calc(100vw_-_2rem))] translate-x-[var(--drawer-swipe-movement-x,0px)] flex-col border-r border-ink-200 bg-ink-800 outline-none data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:data-[swiping]:transition-none">
+                    <Drawer.Popup className="surface-sidebar pointer-events-auto flex h-full max-w-full w-[min(18rem,calc(100vw_-_2rem))] translate-x-[var(--drawer-swipe-movement-x,0px)] flex-col border-r border-ink-200 outline-none data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:data-[swiping]:transition-none">
                       <Drawer.Title className="sr-only">{navigationLabel} navigation</Drawer.Title>
                       <LearnerSidebar
                         {...sidebar}

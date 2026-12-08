@@ -48,25 +48,25 @@ function SectionHeading({
 
 function DashboardPreview() {
   return (
-    <div className="rounded-[24px] border border-ink-200 bg-ink p-5 shadow-card">
+    <div className="rounded-[24px] border border-ink-200 bg-ink-800 p-5 shadow-card">
       <div className="mb-5 flex items-center justify-between border-b border-ink-200 pb-4">
         <div>
           <p className="text-xs text-ink-400">Example learner dashboard</p>
-          <p className="mt-1 font-semibold text-ink-50">Continue your learning</p>
+          <p className="mt-1 font-semibold text-ink">Continue your learning</p>
         </div>
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-900 text-brand">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-900 text-brand-200">
           <LayoutDashboard className="h-4 w-4" />
         </div>
       </div>
-      <div className="mb-4 rounded-2xl bg-brand p-4 text-white">
+      <div className="mb-4 rounded-2xl border border-brand-200 bg-ink-100 p-4 text-ink">
         <div className="mb-3 flex items-center justify-between">
           <span className="text-sm font-semibold">Roadmap progress</span>
           <TrendingUp className="h-4 w-4 text-brand-800" />
         </div>
-        <div className="mb-2 h-2 rounded-full bg-white/20">
-          <div className="h-2 w-3/5 rounded-full bg-white" />
+        <div className="mb-2 h-2 rounded-full bg-ink-50">
+          <div className="h-2 w-3/5 rounded-full bg-brand" />
         </div>
-        <p className="text-xs text-white/70">Keep building momentum toward your goals.</p>
+        <p className="text-xs text-ink-400">Keep building momentum toward your goals.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {[
@@ -76,11 +76,11 @@ function DashboardPreview() {
           { icon: CalendarDays, label: 'Upcoming Sessions', detail: 'Stay on track' },
         ].map((item) => (
           <div key={item.label} className="flex items-center gap-3 rounded-xl border border-ink-200 bg-ink-50 p-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-900 text-brand">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-900 text-brand-200">
               <item.icon className="h-4 w-4" />
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-xs font-semibold text-ink-50">{item.label}</span>
+              <span className="block truncate text-xs font-semibold text-ink">{item.label}</span>
               <span className="block truncate text-[11px] text-ink-400">{item.detail}</span>
             </span>
           </div>
@@ -94,7 +94,7 @@ function MentorPreview() {
   return (
     <div className="relative">
       <div className="absolute -bottom-5 -left-5 h-2/3 w-2/3 rounded-[24px] bg-brand-900" />
-      <div className="relative overflow-hidden rounded-[24px] border border-ink-200 bg-ink p-5 shadow-card">
+      <div className="relative overflow-hidden rounded-[24px] border border-ink-200 bg-ink-800 p-5 shadow-card">
         <div className="mb-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Image
@@ -107,7 +107,7 @@ function MentorPreview() {
             />
             <div>
               <p className="text-xs text-ink-400">Example mentor profile</p>
-              <p className="font-semibold text-ink-50">Sarah Wanjiku</p>
+              <p className="font-semibold text-ink">Sarah Wanjiku</p>
               <p className="text-sm text-ink-400">Senior Frontend Engineer</p>
             </div>
           </div>
@@ -123,7 +123,7 @@ function MentorPreview() {
         <div className="grid grid-cols-2 gap-3 border-t border-ink-200 pt-4 text-sm">
           <div>
             <p className="text-xs text-ink-400">Experience</p>
-            <p className="mt-1 font-semibold text-ink-50">8 years</p>
+            <p className="mt-1 font-semibold text-ink">8 years</p>
           </div>
           <div>
             <p className="text-xs text-ink-400">Availability</p>
@@ -137,13 +137,13 @@ function MentorPreview() {
 
 function VerificationPreview() {
   return (
-    <div className="rounded-[24px] border border-ink-200 bg-ink p-5 shadow-card">
+    <div className="rounded-[24px] border border-ink-200 bg-ink-800 p-5 shadow-card">
       <div className="mb-5 flex items-center gap-3 border-b border-ink-200 pb-4">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-900 text-brand">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-900 text-brand-200">
           <ShieldCheck className="h-5 w-5" />
         </div>
         <div>
-          <p className="font-semibold text-ink-50">Mentor verification</p>
+          <p className="font-semibold text-ink">Mentor verification</p>
           <p className="text-xs text-ink-400">A review process built on trust</p>
         </div>
       </div>
@@ -158,7 +158,7 @@ function VerificationPreview() {
             <span className={`flex h-7 w-7 items-center justify-center rounded-full ${complete ? 'bg-brand text-white' : 'bg-ink-100 text-ink-300'}`}>
               {complete ? <CheckCircle2 className="h-4 w-4" /> : <span className="h-2 w-2 rounded-full bg-current" />}
             </span>
-            <span className={`text-sm ${complete ? 'text-ink-50' : 'text-ink-400'}`}>{label as string}</span>
+            <span className={`text-sm ${complete ? 'text-ink' : 'text-ink-400'}`}>{label as string}</span>
           </div>
         ))}
       </div>
@@ -227,13 +227,13 @@ export function LandingPage() {
                 { icon: Users, title: 'Learn with the right people', text: 'Browse public mentor profiles, compare expertise, and request a session when you are ready to connect.', href: '/mentors' },
                 { icon: Waypoints, title: 'Show your progress', text: 'Follow a roadmap, attend workshops, and build a profile that makes your developing skills visible.', href: '/roadmaps' },
               ].map((item, index) => (
-                <Link key={item.title} href={item.href} className={`group rounded-[20px] border p-6 shadow-card transition-transform hover:-translate-y-1 ${index === 0 ? 'border-brand bg-brand text-white' : 'border-ink-200 bg-ink text-ink-50'}`}>
-                  <span className={`mb-5 flex h-12 w-12 items-center justify-center rounded-full ${index === 0 ? 'bg-white/15' : 'bg-brand-900 text-brand'}`}>
+                <Link key={item.title} href={item.href} className={`group rounded-[20px] border p-6 shadow-card transition-transform hover:-translate-y-1 ${index === 0 ? 'border-brand bg-brand text-ink-50' : 'border-ink-200 bg-ink-800 text-ink'}`}>
+                  <span className={`mb-5 flex h-12 w-12 items-center justify-center rounded-full ${index === 0 ? 'bg-white/15' : 'bg-brand-900 text-brand-200'}`}>
                     <item.icon className="h-5 w-5" />
                   </span>
                   <h3 className="mb-2 text-lg font-semibold">{item.title}</h3>
-                  <p className={`text-sm leading-6 ${index === 0 ? 'text-white/75' : 'text-ink-400'}`}>{item.text}</p>
-                  <span className={`mt-5 inline-flex items-center gap-2 text-sm font-semibold ${index === 0 ? 'text-white' : 'text-brand'}`}>Explore <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></span>
+                  <p className={`text-sm leading-6 ${index === 0 ? 'text-ink-50/80' : 'text-ink-400'}`}>{item.text}</p>
+                  <span className={`mt-5 inline-flex items-center gap-2 text-sm font-semibold ${index === 0 ? 'text-ink-50' : 'text-brand'}`}>Explore <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></span>
                 </Link>
               ))}
             </div>
@@ -262,9 +262,9 @@ export function LandingPage() {
                   [BarChart3, 'Learning Progress', '/learner/progress'],
                   [BookOpen, 'Workshops', '/workshops'],
                 ].map(([Icon, label, href]) => (
-                  <Link key={label as string} href={href as string} className="flex items-center gap-3 rounded-xl border border-ink-200 bg-ink p-3 transition-colors hover:border-brand">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-900 text-brand"><Icon className="h-4 w-4" /></span>
-                    <span className="text-sm font-semibold text-ink-50">{label as string}</span>
+                  <Link key={label as string} href={href as string} className="flex items-center gap-3 rounded-xl border border-ink-200 bg-ink-800 p-3 transition-colors hover:border-brand">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-900 text-brand-200"><Icon className="h-4 w-4" /></span>
+                    <span className="text-sm font-semibold text-ink">{label as string}</span>
                   </Link>
                 ))}
               </div>
@@ -285,13 +285,13 @@ export function LandingPage() {
                 <Link href="/about"><Button variant="secondary" size="lg">Learn About SkillSphere</Button></Link>
               </div>
               <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                <Link href="/mentor/apply" className="flex items-center gap-3 rounded-xl border border-ink-200 bg-ink p-3 transition-colors hover:border-brand">
+                <Link href="/mentor/apply" className="flex items-center gap-3 rounded-xl border border-ink-200 bg-ink-800 p-3 transition-colors hover:border-brand">
                   <ShieldCheck className="h-5 w-5 text-brand" />
-                  <span className="text-sm font-semibold text-ink-50">Competency application</span>
+                  <span className="text-sm font-semibold text-ink">Competency application</span>
                 </Link>
-                <Link href="/workshops" className="flex items-center gap-3 rounded-xl border border-ink-200 bg-ink p-3 transition-colors hover:border-brand">
+                <Link href="/workshops" className="flex items-center gap-3 rounded-xl border border-ink-200 bg-ink-800 p-3 transition-colors hover:border-brand">
                   <BookOpen className="h-5 w-5 text-brand" />
-                  <span className="text-sm font-semibold text-ink-50">Share workshops</span>
+                  <span className="text-sm font-semibold text-ink">Share workshops</span>
                 </Link>
               </div>
             </div>
@@ -324,9 +324,9 @@ export function LandingPage() {
               description="Review motivated candidates who have chosen to make their profiles public, with learning roadmaps, skills, achievements, and mentor recommendations."
               centered
             />
-            <div className="mx-auto mt-10 max-w-4xl rounded-[24px] border border-ink-200 bg-ink p-6 shadow-card sm:p-8">
+            <div className="mx-auto mt-10 max-w-4xl rounded-[24px] border border-ink-200 bg-ink-800 p-6 shadow-card sm:p-8">
               <div className="grid items-center gap-8 sm:grid-cols-[auto_1fr_auto]">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand text-white">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-brand text-ink-50">
                   <Briefcase className="h-7 w-7" />
                 </div>
                 <div>
@@ -355,12 +355,12 @@ export function LandingPage() {
               [MessageSquare, '03', 'Connect and learn', 'Request mentorship sessions, ask for guidance, and take part in workshops.', '/mentors'],
               [TrendingUp, '04', 'Track your growth', 'Follow a roadmap, complete milestones, and make your progress visible.', '/roadmaps'],
             ].map(([Icon, step, title, text, href]) => (
-              <Link key={step as string} href={href as string} className="group rounded-[20px] border border-ink-200 bg-ink p-5 shadow-card transition-transform hover:-translate-y-1">
+              <Link key={step as string} href={href as string} className="group rounded-[20px] border border-ink-200 bg-ink-800 p-5 shadow-card transition-transform hover:-translate-y-1">
                 <div className="mb-5 flex items-center justify-between">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-900 text-brand"><Icon className="h-5 w-5" /></span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-900 text-brand-200"><Icon className="h-5 w-5" /></span>
                   <span className="text-xs font-bold tracking-[0.18em] text-brand">{step as string}</span>
                 </div>
-                <h3 className="mb-2 font-semibold text-ink-50">{title as string}</h3>
+                <h3 className="mb-2 font-semibold text-ink">{title as string}</h3>
                 <p className="text-sm leading-6 text-ink-400">{text as string}</p>
               </Link>
             ))}
@@ -386,7 +386,7 @@ export function LandingPage() {
       <footer className="bg-ink-900 py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row lg:px-8">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand"><GraduationCap className="h-4 w-4 text-white" /></span>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-ink-50"><GraduationCap className="h-4 w-4" /></span>
             <span className="text-sm font-semibold text-ink-400">SkillSphere</span>
           </div>
           <div className="flex items-center gap-4 text-xs text-ink-400">

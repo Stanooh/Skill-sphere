@@ -130,9 +130,9 @@ export function RegisterPage() {
       title="Create account"
       description="Choose your role and build the skills that move you forward."
       footer={
-        <p className="mt-7 text-center text-sm text-[#6b7280]">
+        <p className="mt-7 text-center text-sm text-ink-400">
           Already have an account?{' '}
-          <Link href={signInHref} className="font-semibold text-[#980868] hover:underline">
+          <Link href={signInHref} className="font-semibold text-brand hover:underline">
             Sign in
           </Link>
         </p>
@@ -148,7 +148,7 @@ export function RegisterPage() {
       <form onSubmit={handleSubmit} className="space-y-5">
             {/* Role selector */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-[#374151]">I want to join as a</label>
+              <label className="mb-2 block text-sm font-medium text-ink-600">I want to join as a</label>
               <div className="grid grid-cols-2 gap-2">
                 {roles.map((r) => (
                   <button
@@ -157,8 +157,8 @@ export function RegisterPage() {
                     onClick={() => setRole(r.value)}
                     className={`flex flex-col items-center gap-1.5 p-3 rounded-lg border transition-all ${
                       role === r.value
-                        ? 'border-[#980868] bg-[#fff1f8] text-[#980868] font-semibold shadow-sm'
-                        : 'border-[#e5e7eb] text-[#6b7280] hover:border-[#c01080]'
+                        ? 'border-brand-600 bg-brand-50 text-brand-900 font-semibold shadow-sm'
+                        : 'border-ink-200 text-ink-400 hover:border-brand-700'
                     }`}
                   >
                     <r.icon className="w-5 h-5" />
@@ -166,12 +166,12 @@ export function RegisterPage() {
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-[#6b7280]">{roles.find((r) => r.value === role)?.desc}</p>
+              <p className="mt-2 text-xs text-ink-400">{roles.find((r) => r.value === role)?.desc}</p>
             </div>
 
             {/* Profile picture upload (Optional) */}
-            <div className="rounded-xl border border-[#e5e7eb] bg-[#fafafa] p-3">
-              <label className="mb-2 block text-sm font-medium text-[#374151]">Profile Picture (Optional)</label>
+            <div className="rounded-xl border border-ink-200 bg-ink-50 p-3">
+              <label className="mb-2 block text-sm font-medium text-ink-600">Profile Picture (Optional)</label>
               <ProfilePictureUpload
                 userName={name || 'New User'}
                 onFileSelect={(file) => setAvatarFile(file)}
@@ -186,7 +186,6 @@ export function RegisterPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Brian Mwangi"
-              className="border-[#e5e7eb] bg-[#ffffff] text-[#101010] placeholder-[#9ca3af] focus:border-[#980868] focus:ring-[#ffd0e8]"
               required
             />
 
@@ -199,7 +198,6 @@ export function RegisterPage() {
               onChange={(e) => handleEmailChange(e.target.value)}
               placeholder="you@example.com"
               error={emailError}
-              className="border-[#e5e7eb] bg-[#ffffff] text-[#101010] placeholder-[#9ca3af] focus:border-[#980868] focus:ring-[#ffd0e8]"
               required
             />
 
@@ -211,7 +209,6 @@ export function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 12 characters"
-                className="border-[#e5e7eb] bg-[#ffffff] text-[#101010] placeholder-[#9ca3af] focus:border-[#980868] focus:ring-[#ffd0e8]"
                 required
               />
               {password.length > 0 && (
@@ -224,7 +221,7 @@ export function RegisterPage() {
               fullWidth
               size="lg"
               disabled={isSubmitting || (password.length > 0 && !passwordStrength.isValid)}
-              className="mt-2 !rounded-xl !bg-[#980868] !py-3.5 hover:!bg-[#810657]"
+              className="mt-2 !rounded-xl !py-3.5"
             >
               {isSubmitting ? 'Creating account...' : 'Create Account'}
             </Button>

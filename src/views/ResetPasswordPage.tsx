@@ -90,8 +90,8 @@ export function ResetPasswordPage() {
   };
 
   const footer = (
-    <p className="mt-7 text-center text-sm text-[#6b7280]">
-      <Link href="/login" className="font-semibold text-[#980868] hover:underline">
+    <p className="mt-7 text-center text-sm text-ink-400">
+      <Link href="/login" className="font-semibold text-brand hover:underline">
         Return to sign in
       </Link>
     </p>
@@ -106,7 +106,7 @@ export function ResetPasswordPage() {
         footer={footer}
       >
         <div className="flex justify-center py-8">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#980868] border-t-transparent" aria-label="Checking reset link" />
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand border-t-transparent" aria-label="Checking reset link" />
         </div>
       </AuthShell>
     );
@@ -136,7 +136,7 @@ export function ResetPasswordPage() {
             Retry
           </Button>
         ) : (
-          <Link href="/forgot-password" className="mt-5 block text-center text-sm font-semibold text-[#980868] hover:underline">
+          <Link href="/forgot-password" className="mt-5 block text-center text-sm font-semibold text-brand hover:underline">
             Request another reset link
           </Link>
         )}
@@ -195,7 +195,7 @@ export function ResetPasswordPage() {
           required
         />
 
-        <Button type="submit" fullWidth size="lg" disabled={isSubmitting} className="!rounded-xl !bg-[#980868] !py-3.5 hover:!bg-[#810657]">
+        <Button type="submit" fullWidth size="lg" disabled={isSubmitting} className="!rounded-xl !py-3.5">
           <LockKeyhole className="mr-2 h-4 w-4" aria-hidden="true" />
           {isSubmitting ? 'Updating password...' : 'Update Password'}
         </Button>

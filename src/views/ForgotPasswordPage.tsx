@@ -56,9 +56,9 @@ export function ForgotPasswordPage() {
       title="Forgot your password?"
       description="Enter your registered email and we will send instructions to reset your password."
       footer={
-        <p className="mt-7 text-center text-sm text-[#6b7280]">
+        <p className="mt-7 text-center text-sm text-ink-400">
           Remember your password?{' '}
-          <Link href="/login" className="font-semibold text-[#980868] hover:underline">
+          <Link href="/login" className="font-semibold text-brand hover:underline">
             Return to sign in
           </Link>
         </p>
@@ -91,11 +91,10 @@ export function ForgotPasswordPage() {
           onChange={(event) => setEmail(event.target.value)}
           placeholder="you@example.com"
           autoComplete="email"
-          className="border-[#e5e7eb] bg-[#ffffff] text-[#101010] placeholder-[#9ca3af] focus:border-[#980868] focus:ring-[#ffd0e8]"
           required
         />
 
-        <Button type="submit" fullWidth size="lg" disabled={isSubmitting} className="!rounded-xl !bg-[#980868] !py-3.5 hover:!bg-[#810657]">
+        <Button type="submit" fullWidth size="lg" disabled={isSubmitting} className="!rounded-xl !py-3.5">
           <Mail className="mr-2 h-4 w-4" aria-hidden="true" />
           {isSubmitting ? 'Sending reset link...' : 'Send Reset Link'}
         </Button>

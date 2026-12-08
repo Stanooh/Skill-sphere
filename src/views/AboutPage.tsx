@@ -26,7 +26,7 @@ export function AboutPage() {
             { icon: <Users className="w-5 h-5" />, title: 'Three Roles', desc: 'Learners, Mentors, and Admins — each with dedicated dashboards and tools.' },
           ].map((f) => (
             <div key={f.title} className="card p-6">
-              <div className="w-10 h-10 rounded-lg bg-brand-900 text-brand-300 flex items-center justify-center mb-4">
+              <div className="w-10 h-10 rounded-lg bg-brand-900 text-brand-200 flex items-center justify-center mb-4">
                 {f.icon}
               </div>
               <h3 className="font-semibold text-ink mb-2">{f.title}</h3>
