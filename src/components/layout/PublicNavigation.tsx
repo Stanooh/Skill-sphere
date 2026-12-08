@@ -74,7 +74,7 @@ export function PublicNavigation() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand">
               <GraduationCap className="h-5 w-5 text-white" />
             </span>
-            <span className="text-lg font-bold tracking-tight text-ink">SkillSphere</span>
+            <span className="font-heading text-lg font-bold tracking-tight text-ink">SkillSphere</span>
           </Link>
 
           {/* Desktop Navigation Links */}

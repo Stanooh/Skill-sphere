@@ -67,7 +67,7 @@ export function VerifyEmailView() {
           <div className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center shadow-sm">
             <GraduationCap className="w-6 h-6 text-white" />
           </div>
-          <span className="text-2xl font-bold text-ink tracking-tight">SkillSphere</span>
+          <span className="font-heading text-2xl font-bold text-ink tracking-tight">SkillSphere</span>
         </Link>
       </div>
 

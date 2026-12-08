@@ -16,7 +16,7 @@ export function PublicBrowseLayout({
       <PublicNavigation />
 
       <section className="max-w-6xl mx-auto px-4 lg:px-8 pt-10 lg:pt-14 pb-6">
-        <h1 className="text-3xl font-bold text-ink mb-2">{title}</h1>
+        <h1 className="text-page-title font-heading font-bold text-ink mb-2">{title}</h1>
         {description && <p className="text-ink-400 max-w-2xl">{description}</p>}
       </section>
 
@@ -28,7 +28,7 @@ export function PublicBrowseLayout({
             <div className="w-7 h-7 rounded-lg bg-brand flex items-center justify-center">
               <GraduationCap className="w-4 h-4 text-white" />
             </div>
-            <span className="text-sm font-semibold text-ink-400">SkillSphere</span>
+            <span className="font-heading text-sm font-semibold text-ink-400">SkillSphere</span>
           </div>
           <p className="text-sm text-ink-400">Skill-sharing, mentorship, and personalized learning.</p>
         </div>

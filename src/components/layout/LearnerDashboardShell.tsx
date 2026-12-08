@@ -57,7 +57,7 @@ function LearnerSidebar({ user, navGroups, activeNavPath, profileHref, onLogout,
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-900">
             <GraduationCap className="h-5 w-5" aria-hidden="true" />
           </span>
-          <span className="text-base font-semibold tracking-tight text-ink">SkillSphere</span>
+          <span className="font-heading text-base font-semibold tracking-tight text-ink">SkillSphere</span>
         </Link>
         {closeControl}
       </div>

@@ -42,7 +42,7 @@ export function AuthShell({ eyebrow, title, description, footer, children }: Aut
 
           <Link href="/" className="relative z-10 flex w-fit items-center gap-3">
             <BrandMark inverse />
-            <span className="text-xl font-bold tracking-tight">SkillSphere</span>
+            <span className="font-heading text-xl font-bold tracking-tight">SkillSphere</span>
           </Link>
 
           <div className="relative z-10">
@@ -66,7 +66,7 @@ export function AuthShell({ eyebrow, title, description, footer, children }: Aut
           <div className="w-full max-w-[520px]">
             <Link href="/" className="mb-8 flex w-fit items-center gap-3 lg:hidden">
               <BrandMark />
-              <span className="text-lg font-bold tracking-tight text-ink">SkillSphere</span>
+              <span className="font-heading text-lg font-bold tracking-tight text-ink">SkillSphere</span>
             </Link>
 
             <div className="mb-7">

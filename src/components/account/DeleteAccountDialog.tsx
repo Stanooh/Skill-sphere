@@ -65,12 +65,12 @@ export function DeleteAccountDialog({
             <span className="font-semibold text-ink">{userName}</span>.
           </p>
           <p className="text-sm text-ink-400">
-            Type <span className="font-mono font-bold text-red-500">DELETE</span> to confirm.
+            Type <span className="font-bold text-red-500">DELETE</span> to confirm.
           </p>
         </div>
 
         <input
-          className="input font-mono"
+          className="input"
           placeholder="Type DELETE here"
           value={confirmText}
           onChange={(e) => {

@@ -32,7 +32,19 @@ const config = {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['var(--font-body)'],
+        heading: ['var(--font-heading)'],
+      },
+      fontSize: {
+        display: ['clamp(2.5rem, 6vw, 4.5rem)', { lineHeight: '1.08', letterSpacing: '-0.03em' }],
+        'page-title': ['clamp(1.875rem, 4vw, 2.5rem)', { lineHeight: '1.15', letterSpacing: '-0.02em' }],
+        'section-title': ['clamp(1.5rem, 3vw, 2rem)', { lineHeight: '1.2', letterSpacing: '-0.015em' }],
+        'card-title': ['1.125rem', { lineHeight: '1.4' }],
+        body: ['1rem', { lineHeight: '1.6' }],
+        supporting: ['0.875rem', { lineHeight: '1.5' }],
+        label: ['0.75rem', { lineHeight: '1.4', letterSpacing: '0.04em' }],
+        caption: ['0.75rem', { lineHeight: '1.4' }],
+        statistic: ['1.875rem', { lineHeight: '1.2', fontWeight: '700' }],
       },
       boxShadow: {
         card: '0 12px 28px rgba(0, 0, 0, 0.22)',

@@ -292,7 +292,7 @@ export function DashboardLayout({ children, title, restricted = false, variant }
             <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center">
               <GraduationCap className="w-5 h-5 text-white" />
             </div>
-            <span className="text-lg font-bold text-ink tracking-tight">SkillSphere</span>
+            <span className="font-heading text-lg font-bold text-ink tracking-tight">SkillSphere</span>
           </Link>
         </div>
 
@@ -461,7 +461,7 @@ export function PageHeader({ title, description, action }: { title: string; desc
   return (
     <div className="mb-6 flex min-w-0 flex-col justify-between gap-4 sm:flex-row sm:items-center">
       <div className="min-w-0">
-        <h1 className="break-words text-2xl font-bold text-ink">{title}</h1>
+        <h1 className="break-words text-page-title font-heading font-bold text-ink">{title}</h1>
         {description && <p className="mt-1 break-words text-sm text-ink-400">{description}</p>}
       </div>
       {action && <div className="w-full min-w-0 sm:w-auto sm:shrink-0 [&>*]:w-full sm:[&>*]:w-auto">{action}</div>}

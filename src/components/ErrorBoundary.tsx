@@ -28,7 +28,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ minHeight: '100vh', padding: '2rem', fontFamily: 'system-ui, sans-serif', color: 'var(--text-primary)', background: 'var(--background)' }}>
+        <div style={{ minHeight: '100vh', padding: '2rem', fontFamily: 'var(--font-body)', color: 'var(--text-primary)', background: 'var(--background)' }}>
           <h1 style={{ fontSize: '1.25rem', fontWeight: 600, marginBottom: '1rem' }}>
             Something went wrong
           </h1>

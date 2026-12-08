@@ -40,7 +40,7 @@ function SectionHeading({
   return (
     <div className={centered ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}>
       <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-brand">{eyebrow}</p>
-      <h2 className="mb-4 text-3xl font-bold leading-tight text-ink lg:text-4xl">{title}</h2>
+      <h2 className="mb-4 text-section-title font-heading font-bold text-ink">{title}</h2>
       <p className="text-base leading-7 text-ink-400">{description}</p>
     </div>
   );
@@ -192,7 +192,7 @@ export function LandingPage() {
                 <Compass className="h-4 w-4" />
                 Skill-sharing, mentorship & talent showcase
               </div>
-              <h1 className="mb-5 text-4xl font-bold leading-tight text-ink lg:text-5xl">
+              <h1 className="mb-5 text-display font-heading font-bold leading-tight text-ink">
                 Discover skills. Connect with mentors.{' '}
                 <span className="text-brand">Grow on your own terms.</span>
               </h1>
@@ -387,7 +387,7 @@ export function LandingPage() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 sm:flex-row lg:px-8">
           <div className="flex items-center gap-2.5">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-ink-50"><GraduationCap className="h-4 w-4" /></span>
-            <span className="text-sm font-semibold text-ink-400">SkillSphere</span>
+            <span className="font-heading text-sm font-semibold text-ink-400">SkillSphere</span>
           </div>
           <div className="flex items-center gap-4 text-xs text-ink-400">
             <Link href="/talent" className="hover:text-ink">Find Talent</Link>

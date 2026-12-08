@@ -42,7 +42,7 @@ export function WorkshopCoverImage({ src, alt, className = '', onLoad, onError }
           <div className="w-11 h-11 rounded-xl bg-brand/15 flex items-center justify-center">
             <BookOpen className="w-5 h-5 text-brand-800" />
           </div>
-          <span className="text-xs font-medium text-ink-400">SkillSphere Workshop</span>
+          <span className="font-heading text-xs font-medium text-ink-400">SkillSphere Workshop</span>
         </div>
       )}
     </div>

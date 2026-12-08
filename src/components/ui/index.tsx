@@ -69,7 +69,7 @@ export function EmptyState({
       <div className="w-14 h-14 rounded-2xl bg-ink-100 flex items-center justify-center text-ink-300 mb-4">
         {icon}
       </div>
-      <h3 className="text-lg font-semibold text-ink mb-1">{title}</h3>
+      <h3 className="text-card-title font-semibold text-ink mb-1">{title}</h3>
       <p className="text-sm text-ink-400 max-w-sm mb-5">{description}</p>
       {action}
     </div>
@@ -92,7 +92,7 @@ export function StatCard({
       <div className="flex items-start justify-between">
         <div>
           <p className="text-sm text-ink-400 font-medium">{label}</p>
-          <p className="text-2xl font-bold text-ink mt-1">{value}</p>
+          <p className="text-statistic font-bold text-ink mt-1">{value}</p>
           {sublabel && <p className="text-xs text-ink-400 mt-1">{sublabel}</p>}
         </div>
         <div className="w-10 h-10 rounded-lg bg-brand-900 flex items-center justify-center text-brand-200">

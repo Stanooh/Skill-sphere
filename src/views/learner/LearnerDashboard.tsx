@@ -157,7 +157,7 @@ export function LearnerDashboard() {
     <DashboardLayout variant="learner-dashboard">
       <div className="space-y-8 sm:space-y-9">
         <header>
-          <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="break-words text-page-title font-heading font-bold tracking-tight">
             Welcome back{user.name ? `, ${user.name.split(' ')[0]}` : ''}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-400">Continue your learning journey where you left off.</p>
