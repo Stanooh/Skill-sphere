@@ -27,18 +27,19 @@ function BrandMark({ inverse = false }: { inverse?: boolean }) {
 
 export function AuthShell({ eyebrow, title, description, footer, children }: AuthShellProps) {
   return (
-    <main className="min-h-screen bg-ink-50 px-3 py-3 sm:px-5 sm:py-5 lg:px-8 lg:py-8">
-      <div className="mx-auto flex min-h-[calc(100vh-1.5rem)] max-w-[1400px] flex-col overflow-hidden rounded-[2rem] border border-ink-200 bg-ink-800 shadow-card-hover sm:min-h-[calc(100vh-2.5rem)] lg:min-h-[calc(100vh-4rem)] lg:flex-row lg:rounded-[2.5rem]">
-        <section className="relative hidden min-h-[260px] w-full overflow-hidden bg-ink-900 p-8 text-white md:flex md:flex-col md:justify-between lg:min-h-0 lg:w-[48%] lg:p-12 xl:p-16">
+    <main className="relative isolate min-h-screen bg-ink-50 bg-[url('/images/signup/in.png')] bg-cover bg-center bg-no-repeat px-3 py-3 sm:px-5 sm:py-5 lg:bg-none lg:px-8 lg:py-8">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-ink-900/55 lg:hidden" />
+      <div className="relative z-10 mx-auto flex min-h-[calc(100vh-1.5rem)] max-w-[1400px] flex-col overflow-hidden rounded-[2rem] border border-ink-200 bg-ink-800/90 shadow-card-hover backdrop-blur-sm sm:min-h-[calc(100vh-2.5rem)] lg:min-h-[calc(100vh-4rem)] lg:flex-row lg:rounded-[2.5rem] lg:bg-ink-800 lg:backdrop-blur-none">
+        <section className="relative hidden min-h-[260px] w-full overflow-hidden bg-ink-900 p-8 text-white lg:flex lg:min-h-0 lg:w-[48%] lg:flex-col lg:justify-between lg:p-12 xl:p-16">
           <Image
-            src="/images/auth/signup.jpg"
+            src="/images/signup/in.png"
             alt="Students collaborating and learning together"
             fill
-            priority
-            sizes="(max-width: 1023px) 100vw, 48vw"
+            loading="lazy"
+            sizes="48vw"
             className="object-cover object-center"
           />
-          <div className="absolute inset-0 bg-ink-900/70" />
+          <div className="absolute inset-0 bg-ink-900/45" />
 
           <Link href="/" className="relative z-10 flex w-fit items-center gap-3">
             <BrandMark inverse />
@@ -62,7 +63,7 @@ export function AuthShell({ eyebrow, title, description, footer, children }: Aut
           </p>
         </section>
 
-        <section className="flex min-w-0 flex-1 items-center justify-center overflow-y-auto bg-ink-800 px-5 py-8 sm:px-10 lg:px-12 xl:px-20">
+        <section className="flex min-w-0 flex-1 items-center justify-center overflow-y-auto bg-transparent px-5 py-8 sm:px-10 lg:bg-ink-800 lg:px-12 xl:px-20">
           <div className="w-full max-w-[520px]">
             <Link href="/" className="mb-8 flex w-fit items-center gap-3 lg:hidden">
               <BrandMark />
