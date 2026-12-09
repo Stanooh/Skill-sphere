@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 /**
  * AuthContext.tsx
@@ -14,27 +14,32 @@ import {
   useState,
   useCallback,
   type ReactNode,
-} from 'react';
-import type { PublicSignupRole, User } from '@/types';
-import { createClient } from '@/lib/supabase/client';
-import { reportNetworkError } from '@/lib/network';
-import * as authService from '@/services/authService';
+} from "react";
+import type { PublicSignupRole, User } from "@/types";
+import { createClient } from "@/lib/supabase/client";
+import { reportNetworkError } from "@/lib/network";
+import * as authService from "@/services/authService";
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<authService.SupabaseAuthResult>;
+  login: (
+    email: string,
+    password: string,
+  ) => Promise<authService.SupabaseAuthResult>;
   register: (
     name: string,
     email: string,
     role: PublicSignupRole,
     password: string,
     avatarFile?: File | null,
-    nextPath?: string | null
   ) => Promise<authService.SupabaseAuthResult>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
-  resendVerification: (email: string, nextPath?: string | null) => Promise<{ success: boolean; error?: string }>;
+  resendVerification: (
+    email: string,
+    nextPath?: string | null,
+  ) => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -97,15 +102,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: PublicSignupRole,
       password: string,
       avatarFile?: File | null,
-      nextPath?: string | null
     ) => {
-      const res = await authService.register(name, email, role, password, avatarFile, nextPath);
-      if (res.user && !res.needsEmailVerification) {
-        setUser(res.user);
-      }
+      const res = await authService.register(
+        name,
+        email,
+        role,
+        password,
+        avatarFile,
+      );
+      if (res.user) setUser(res.user);
       return res;
     },
-    []
+    [],
   );
 
   const logout = useCallback(async () => {
@@ -121,9 +129,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const resendVerification = useCallback(async (email: string, nextPath?: string | null) => {
-    return authService.resendVerificationEmail(email, nextPath);
-  }, []);
+  const resendVerification = useCallback(
+    async (email: string, nextPath?: string | null) => {
+      return authService.resendVerificationEmail(email, nextPath);
+    },
+    [],
+  );
 
   return (
     <AuthContext.Provider
@@ -144,6 +155,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }

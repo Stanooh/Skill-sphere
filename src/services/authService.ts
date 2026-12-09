@@ -2,7 +2,7 @@
  * authService.ts
  *
  * Authentication backed strictly by Supabase Auth.
- * Includes email confirmation verification, rate limiting, and password enforcement.
+ * Includes verified-session checks, rate limiting, and password enforcement.
  */
 
 import type { PublicSignupRole, User } from "@/types";
@@ -17,6 +17,7 @@ import { getEmailCallbackUrl } from "@/utils/authUrl";
 export interface SupabaseAuthResult {
   user: User | null;
   needsEmailVerification?: boolean;
+  accountExists?: boolean;
   email?: string;
   error?: string;
   avatarError?: string;
@@ -109,8 +110,8 @@ export async function login(
 }
 
 /**
- * Register through the same-origin route so email confirmation and session
- * cookies are handled by Supabase SSR.
+ * Validate signup input on the server, then create the account through the
+ * browser SSR client so its authenticated session is persisted in cookies.
  */
 export async function register(
   name: string,
@@ -118,7 +119,6 @@ export async function register(
   role: PublicSignupRole,
   password: string,
   avatarFile?: File | null,
-  nextPath?: string | null,
 ): Promise<SupabaseAuthResult> {
   const fallback = "Could not create your account. Please try again.";
   await requestJson<{ accepted: boolean }>(
@@ -144,27 +144,51 @@ export async function register(
     password,
     options: {
       data: { name, role },
-      emailRedirectTo: getEmailRedirectUrl(nextPath),
     },
   });
 
   if (error) {
+    if (error.code === "user_already_exists" || error.code === "email_exists") {
+      return {
+        user: null,
+        accountExists: true,
+        error:
+          "An account with this email already exists. Please log in to continue.",
+      };
+    }
     return {
       user: null,
       error: getAuthErrorMessage(error, fallback),
     };
   }
   if (!data.user?.id) return { user: null, error: fallback };
-  if (!data.user.email_confirmed_at || !data.session) {
+  if (data.user.identities?.length === 0) {
+    if (data.session) await supabase.auth.signOut({ scope: "local" });
     return {
       user: null,
-      needsEmailVerification: true,
-      email: normalizedEmail,
+      accountExists: true,
+      error:
+        "An account with this email already exists. Please log in to continue.",
+    };
+  }
+  if (!data.session || !data.user.email_confirmed_at) {
+    if (data.session) await supabase.auth.signOut({ scope: "local" });
+    return {
+      user: null,
+      error:
+        "Sign up could not establish a session. Please try again later or contact support.",
     };
   }
 
-  const user = await getProfileBackedUser(supabase, data.user);
+  let user: User | null;
+  try {
+    user = await getProfileBackedUser(supabase, data.user);
+  } catch (profileError) {
+    await supabase.auth.signOut();
+    throw profileError;
+  }
   if (!user) {
+    await supabase.auth.signOut();
     return {
       user: null,
       error:
