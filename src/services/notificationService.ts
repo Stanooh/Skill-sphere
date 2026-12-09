@@ -1,6 +1,6 @@
-import { createClient } from '@/lib/supabase/client';
-import { getErrorMessage, handleRealtimeStatus } from '@/lib/network';
-import type { Notification } from '@/types';
+import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage, handleRealtimeStatus } from "@/lib/network";
+import type { Notification } from "@/types";
 
 type DbNotification = {
   id: string;
@@ -32,147 +32,221 @@ function reportError(operation: string, error: unknown): void {
   console.error(`[notifications] ${operation} failed`, error);
 }
 
-export async function getNotifications(userId: string): Promise<Notification[]> {
+export async function getNotifications(
+  userId: string,
+): Promise<Notification[]> {
   const supabase = createClient();
   const { data, error } = await supabase
-    .from('notifications')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
+    .from("notifications")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("read", false)
+    .order("created_at", { ascending: false });
 
   if (error) {
-    reportError('load notifications', error);
-    throw new Error(getErrorMessage(error, 'Could not load your notifications. Please try again.'));
+    reportError("load notifications", error);
+    throw new Error(
+      getErrorMessage(
+        error,
+        "Could not load your notifications. Please try again.",
+      ),
+    );
   }
   return (data as DbNotification[]).map(mapNotification);
 }
 
-export async function markNotificationRead(userId: string, notificationId: string): Promise<void> {
+export async function markNotificationRead(
+  userId: string,
+  notificationId: string,
+): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase
-    .from('notifications')
+    .from("notifications")
     .update({ read: true })
-    .eq('id', notificationId)
-    .eq('user_id', userId)
-    .select('id').single();
+    .eq("id", notificationId)
+    .eq("user_id", userId)
+    .eq("read", false)
+    .select("id");
 
   if (error) {
-    reportError('mark notification read', error);
-    throw new Error(getErrorMessage(error, 'Could not update this notification. Please retry.'));
+    reportError("mark notification read", error);
+    throw new Error(
+      getErrorMessage(
+        error,
+        "Could not update this notification. Please retry.",
+      ),
+    );
   }
 }
 
-export async function markAllNotificationsRead(userId: string): Promise<void> {
+export async function markNotificationsRead(
+  userId: string,
+  notificationIds: string[],
+): Promise<string[]> {
+  if (notificationIds.length === 0) return [];
+
   const supabase = createClient();
-  const { error } = await supabase
-    .from('notifications')
+  const { data, error } = await supabase
+    .from("notifications")
     .update({ read: true })
-    .eq('user_id', userId)
-    .eq('read', false);
+    .in("id", notificationIds)
+    .eq("user_id", userId)
+    .eq("read", false)
+    .select("id");
 
   if (error) {
-    reportError('mark all notifications read', error);
-    throw new Error(getErrorMessage(error, 'Could not mark notifications as read. Please retry.'));
+    reportError("mark notifications read", error);
+    throw new Error(
+      getErrorMessage(
+        error,
+        "Could not mark notifications as read. Please retry.",
+      ),
+    );
   }
+  return (data ?? []).map((row) => row.id);
 }
 
-export function subscribeToNotifications(userId: string, onChange: () => void): () => void {
+const notificationSubscribers = new Map<
+  string,
+  {
+    channel: ReturnType<ReturnType<typeof createClient>["channel"]>;
+    callbacks: Set<() => void>;
+  }
+>();
+
+export function subscribeToNotifications(
+  userId: string,
+  onChange: () => void,
+): () => void {
   const supabase = createClient();
-  const channel = supabase
-    // The inbox and header mount together. Each subscription owns its channel and cleanup.
-    .channel(`notifications:${userId}:${crypto.randomUUID()}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
-      onChange
-    )
-    .subscribe(handleRealtimeStatus);
+  let subscription = notificationSubscribers.get(userId);
+  if (subscription) {
+    subscription.callbacks.add(onChange);
+  } else {
+    const callbacks = new Set([onChange]);
+    const channel = supabase
+      .channel(`notifications:${userId}:${crypto.randomUUID()}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => callbacks.forEach((callback) => callback()),
+      )
+      .subscribe(handleRealtimeStatus);
+    subscription = { channel, callbacks };
+    notificationSubscribers.set(userId, subscription);
+  }
 
   return () => {
-    void supabase.removeChannel(channel);
+    const current = notificationSubscribers.get(userId);
+    if (!current) return;
+    current.callbacks.delete(onChange);
+    if (current.callbacks.size === 0) {
+      notificationSubscribers.delete(userId);
+      void supabase.removeChannel(current.channel);
+    }
   };
 }
 
 export function getNotificationHref(
   notification: Notification,
-  role: 'learner' | 'mentor' | 'admin'
+  role: "learner" | "mentor" | "admin",
 ): string {
-  const base = role === 'learner' ? '/learner' : role === 'mentor' ? '/mentor' : '/admin';
+  const base =
+    role === "learner" ? "/learner" : role === "mentor" ? "/mentor" : "/admin";
   const entityId = notification.relatedEntityId;
 
   switch (notification.type) {
-    case 'message_received':
+    case "message_received":
       return entityId
         ? `${base}/messages?conversationId=${encodeURIComponent(entityId)}`
         : `${base}/messages`;
-    case 'mentorship_request':
-    case 'session_cancelled':
-      if (role === 'mentor') {
-        return entityId ? `/mentor/requests?requestId=${encodeURIComponent(entityId)}` : '/mentor/requests';
+    case "mentorship_request":
+    case "session_cancelled":
+      if (role === "mentor") {
+        return entityId
+          ? `/mentor/requests?requestId=${encodeURIComponent(entityId)}`
+          : "/mentor/requests";
       }
-      return entityId ? `/learner/sessions?sessionId=${encodeURIComponent(entityId)}` : '/learner/sessions';
-    case 'session_accepted':
-    case 'session_declined':
-    case 'session_completed':
-      if (role === 'learner') {
-        return entityId ? `/learner/sessions?sessionId=${encodeURIComponent(entityId)}` : '/learner/sessions';
+      return entityId
+        ? `/learner/sessions?sessionId=${encodeURIComponent(entityId)}`
+        : "/learner/sessions";
+    case "session_accepted":
+    case "session_declined":
+    case "session_completed":
+      if (role === "learner") {
+        return entityId
+          ? `/learner/sessions?sessionId=${encodeURIComponent(entityId)}`
+          : "/learner/sessions";
       }
-      return entityId ? `/mentor/sessions?sessionId=${encodeURIComponent(entityId)}` : '/mentor/sessions';
-    case 'mentor_review_received':
-      return role === 'mentor' ? '/mentor/profile' : entityId ? `/learner/mentors/${encodeURIComponent(entityId)}` : '/learner/mentors';
-    case 'workshop_update':
-    case 'workshop_published':
-    case 'workshop_registration':
-      return role === 'admin' ? '/admin/workshops' : `${base}/workshops`;
-    case 'recommendation_received':
-      return role === 'learner' ? '/learner/profile#recommendations' : '/mentor/student-recommendations';
-    case 'employer_contact':
-      return '/learner/profile#inquiries';
-    case 'contact_reply':
-      return role === 'admin' ? '/notifications' : `${base}/messages`;
-    case 'mentor_approved':
-    case 'competency_verified':
-    case 'identity_verification':
-      return role === 'mentor' ? '/mentor/verification' : '/learner';
-    case 'application_submitted':
-      return role === 'mentor' ? '/mentor/apply' : '/admin/verification';
-    case 'application_review_required':
-      return '/admin/verification';
-    case 'roadmap_update':
-      return '/learner/roadmap';
-    case 'progress_update':
-      return '/learner/progress';
-    case 'career_advisor_update':
-      return '/learner/career-advisor';
+      return entityId
+        ? `/mentor/sessions?sessionId=${encodeURIComponent(entityId)}`
+        : "/mentor/sessions";
+    case "mentor_review_received":
+      return role === "mentor"
+        ? "/mentor/profile"
+        : entityId
+          ? `/learner/mentors/${encodeURIComponent(entityId)}`
+          : "/learner/mentors";
+    case "workshop_update":
+    case "workshop_published":
+    case "workshop_registration":
+      return role === "admin" ? "/admin/workshops" : `${base}/workshops`;
+    case "recommendation_received":
+      return role === "learner"
+        ? "/learner/profile#recommendations"
+        : "/mentor/student-recommendations";
+    case "employer_contact":
+      return "/learner/profile#inquiries";
+    case "contact_reply":
+      return role === "admin" ? "/notifications" : `${base}/messages`;
+    case "mentor_approved":
+    case "competency_verified":
+    case "identity_verification":
+      return role === "mentor" ? "/mentor/verification" : "/learner";
+    case "application_submitted":
+      return role === "mentor" ? "/mentor/apply" : "/admin/verification";
+    case "application_review_required":
+      return "/admin/verification";
+    case "roadmap_update":
+      return "/learner/roadmap";
+    case "progress_update":
+      return "/learner/progress";
+    case "career_advisor_update":
+      return "/learner/career-advisor";
     default:
-      return '/notifications';
+      return "/notifications";
   }
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  mentorship_request: 'Mentorship Request',
-  session_accepted: 'Session Accepted',
-  session_declined: 'Session Declined',
-  session_cancelled: 'Request Cancelled',
-  session_completed: 'Session Completed',
-  message_received: 'Message',
-  mentor_review_received: 'Rating & Review',
-  workshop_update: 'Workshop',
-  workshop_published: 'Workshop',
-  workshop_registration: 'Workshop',
-  recommendation_received: 'Recommendation',
-  employer_contact: 'Opportunity',
-  contact_reply: 'Inquiry Reply',
-  mentor_approved: 'Verification',
-  competency_verified: 'Verification',
-  identity_verification: 'Verification',
-  application_submitted: 'Application',
-  application_review_required: 'Admin Review',
-  roadmap_update: 'Roadmap',
-  progress_update: 'Progress',
-  career_advisor_update: 'Career Advisor',
+  mentorship_request: "Mentorship Request",
+  session_accepted: "Session Accepted",
+  session_declined: "Session Declined",
+  session_cancelled: "Request Cancelled",
+  session_completed: "Session Completed",
+  message_received: "Message",
+  mentor_review_received: "Rating & Review",
+  workshop_update: "Workshop",
+  workshop_published: "Workshop",
+  workshop_registration: "Workshop",
+  recommendation_received: "Recommendation",
+  employer_contact: "Opportunity",
+  contact_reply: "Inquiry Reply",
+  mentor_approved: "Verification",
+  competency_verified: "Verification",
+  identity_verification: "Verification",
+  application_submitted: "Application",
+  application_review_required: "Admin Review",
+  roadmap_update: "Roadmap",
+  progress_update: "Progress",
+  career_advisor_update: "Career Advisor",
 };
 
 export function getNotificationTypeLabel(type: string): string {
-  return TYPE_LABELS[type] ?? 'Update';
+  return TYPE_LABELS[type] ?? "Update";
 }
