@@ -5,13 +5,13 @@
  * Includes email confirmation verification, rate limiting, and password enforcement.
  */
 
-import type { PublicSignupRole, User } from '@/types';
-import { createClient } from '@/lib/supabase/client';
-import { isNetworkError, NetworkError, requestJson } from '@/lib/network';
-import { getAuthErrorMessage } from '@/lib/supabase/authErrors';
-import { getProfileBackedUser } from '@/lib/supabase/profileUser';
-import { uploadUserAvatar } from './avatarService';
-import { getEmailCallbackUrl } from '@/utils/authUrl';
+import type { PublicSignupRole, User } from "@/types";
+import { createClient } from "@/lib/supabase/client";
+import { isNetworkError, NetworkError, requestJson } from "@/lib/network";
+import { getAuthErrorMessage } from "@/lib/supabase/authErrors";
+import { getProfileBackedUser } from "@/lib/supabase/profileUser";
+import { uploadUserAvatar } from "./avatarService";
+import { getEmailCallbackUrl } from "@/utils/authUrl";
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 export interface SupabaseAuthResult {
@@ -27,11 +27,19 @@ export interface SupabaseAuthResult {
  * Automatically adapts between localhost (development) and Vercel production domain.
  */
 function getEmailRedirectUrl(nextPath?: string | null): string {
-  const callbackUrl = new URL(getEmailCallbackUrl('/auth/callback'));
-  if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') && URL.canParse(nextPath, callbackUrl.origin)) {
+  const callbackUrl = new URL(getEmailCallbackUrl("/auth/callback"));
+  if (
+    nextPath &&
+    nextPath.startsWith("/") &&
+    !nextPath.startsWith("//") &&
+    URL.canParse(nextPath, callbackUrl.origin)
+  ) {
     const destination = new URL(nextPath, callbackUrl.origin);
     if (destination.origin === callbackUrl.origin) {
-      callbackUrl.searchParams.set('next', `${destination.pathname}${destination.search}${destination.hash}`);
+      callbackUrl.searchParams.set(
+        "next",
+        `${destination.pathname}${destination.search}${destination.hash}`,
+      );
     }
   }
   return callbackUrl.href;
@@ -43,7 +51,10 @@ function getEmailRedirectUrl(nextPath?: string | null): string {
  * Sign in with email + password via Supabase Auth.
  * Checks whether email confirmation is required and enforced.
  */
-export async function login(email: string, password: string): Promise<SupabaseAuthResult> {
+export async function login(
+  email: string,
+  password: string,
+): Promise<SupabaseAuthResult> {
   const supabase = createClient();
   const trimmedEmail = email.trim().toLowerCase();
 
@@ -55,21 +66,24 @@ export async function login(email: string, password: string): Promise<SupabaseAu
   if (error) {
     // Check if the error indicates unconfirmed email
     if (
-      error.code === 'email_not_confirmed' ||
-      (!error.code && error.message.toLowerCase() === 'email not confirmed')
+      error.code === "email_not_confirmed" ||
+      (!error.code && error.message.toLowerCase() === "email not confirmed")
     ) {
       return {
         user: null,
         needsEmailVerification: true,
         email: trimmedEmail,
-        error: 'Please verify your email address before logging in.',
+        error: "Please verify your email address before logging in.",
       };
     }
-    return { user: null, error: getAuthErrorMessage(error, 'Could not sign in. Please try again.') };
+    return {
+      user: null,
+      error: getAuthErrorMessage(error, "Could not sign in. Please try again."),
+    };
   }
 
   if (!data.user) {
-    return { user: null, error: 'Authentication failed. Please try again.' };
+    return { user: null, error: "Authentication failed. Please try again." };
   }
 
   // Check confirmed email
@@ -79,14 +93,17 @@ export async function login(email: string, password: string): Promise<SupabaseAu
       user: null,
       needsEmailVerification: true,
       email: trimmedEmail,
-      error: 'Please verify your email address before logging in.',
+      error: "Please verify your email address before logging in.",
     };
   }
 
   const user = await getProfileBackedUser(supabase, data.user);
   if (!user) {
     await supabase.auth.signOut();
-    return { user: null, error: 'Your account profile is unavailable. Please contact support.' };
+    return {
+      user: null,
+      error: "Your account profile is unavailable. Please contact support.",
+    };
   }
   return { user };
 }
@@ -101,43 +118,85 @@ export async function register(
   role: PublicSignupRole,
   password: string,
   avatarFile?: File | null,
-  nextPath?: string | null
+  nextPath?: string | null,
 ): Promise<SupabaseAuthResult> {
-  const fallback = 'Could not create your account. Please try again.';
-  const result = await requestJson<SupabaseAuthResult>('/api/auth/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name,
-      email,
-      password,
-      role,
-      ...(nextPath ? { next: nextPath } : {}),
-    }),
-  }, fallback, 45_000);
+  const fallback = "Could not create your account. Please try again.";
+  await requestJson<{ accepted: boolean }>(
+    "/api/auth/register",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        email,
+        password,
+        role,
+      }),
+    },
+    fallback,
+    45_000,
+  );
 
-  if (result.needsEmailVerification === true) return result;
-  if (!result.user?.id) return { user: null, error: fallback };
-  if (!avatarFile) return result;
+  const supabase = createClient();
+  const normalizedEmail = email.trim().toLowerCase();
+  const { data, error } = await supabase.auth.signUp({
+    email: normalizedEmail,
+    password,
+    options: {
+      data: { name, role },
+      emailRedirectTo: getEmailRedirectUrl(nextPath),
+    },
+  });
 
-  const avatar = await uploadUserAvatar(result.user.id, avatarFile);
-  if (!avatar.success) {
-    return { ...result, avatarError: avatar.error ?? 'Could not save your profile picture.' };
+  if (error) {
+    return {
+      user: null,
+      error: getAuthErrorMessage(error, fallback),
+    };
   }
-  return { ...result, user: { ...result.user, avatar: avatar.avatarUrl } };
+  if (!data.user?.id) return { user: null, error: fallback };
+  if (!data.user.email_confirmed_at || !data.session) {
+    return {
+      user: null,
+      needsEmailVerification: true,
+      email: normalizedEmail,
+    };
+  }
+
+  const user = await getProfileBackedUser(supabase, data.user);
+  if (!user) {
+    return {
+      user: null,
+      error:
+        "Your account profile could not be verified. Please contact support.",
+    };
+  }
+  if (!avatarFile) return { user };
+
+  const avatar = await uploadUserAvatar(user.id, avatarFile);
+  if (!avatar.success) {
+    return {
+      user,
+      avatarError: avatar.error ?? "Could not save your profile picture.",
+    };
+  }
+  return { user: { ...user, avatar: avatar.avatarUrl } };
 }
 
 /**
  * Resend email confirmation link.
  */
-export async function resendVerificationEmail(email: string, nextPath?: string | null): Promise<{ success: boolean; error?: string }> {
+export async function resendVerificationEmail(
+  email: string,
+  nextPath?: string | null,
+): Promise<{ success: boolean; error?: string }> {
   const supabase = createClient();
   const trimmedEmail = email.trim().toLowerCase();
 
   const emailRedirectTo = getEmailRedirectUrl(nextPath);
 
   const { error } = await supabase.auth.resend({
-    type: 'signup',
+    type: "signup",
     email: trimmedEmail,
     options: {
       emailRedirectTo,
@@ -145,7 +204,13 @@ export async function resendVerificationEmail(email: string, nextPath?: string |
   });
 
   if (error) {
-    return { success: false, error: getAuthErrorMessage(error, 'Could not resend your verification email. Please try again.') };
+    return {
+      success: false,
+      error: getAuthErrorMessage(
+        error,
+        "Could not resend your verification email. Please try again.",
+      ),
+    };
   }
 
   return { success: true };
@@ -157,7 +222,10 @@ export async function resendVerificationEmail(email: string, nextPath?: string |
 export async function logout(): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase.auth.signOut();
-  if (error) throw new Error(getAuthErrorMessage(error, 'Could not sign out. Please try again.'));
+  if (error)
+    throw new Error(
+      getAuthErrorMessage(error, "Could not sign out. Please try again."),
+    );
 }
 
 /**
@@ -165,7 +233,7 @@ export async function logout(): Promise<void> {
  * Returns null when not signed in or email unconfirmed.
  */
 export async function getCurrentUser(): Promise<User | null> {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === "undefined") return null;
   const supabase = createClient();
   const { data, error } = await supabase.auth.getUser();
   if (isNetworkError(error)) throw new NetworkError(error);
@@ -185,7 +253,7 @@ export async function getCurrentUser(): Promise<User | null> {
  * Get the current session user info even if unconfirmed (for verification UI).
  */
 export async function getRawAuthUser(): Promise<User | null> {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === "undefined") return null;
   const supabase = createClient();
   const { data, error } = await supabase.auth.getUser();
   if (isNetworkError(error)) throw new NetworkError(error);
@@ -197,7 +265,7 @@ export async function getRawAuthUser(): Promise<User | null> {
  * Get the current authenticated user's ID without fetching the full profile.
  */
 export async function getCurrentUserId(): Promise<string | null> {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === "undefined") return null;
   const supabase = createClient();
   const { data } = await supabase.auth.getSession();
   return data.session?.user.id ?? null;
