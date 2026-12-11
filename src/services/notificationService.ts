@@ -212,6 +212,8 @@ export function getNotificationHref(
       return role === "mentor" ? "/mentor/apply" : "/admin/verification";
     case "application_review_required":
       return "/admin/verification";
+    case "mentor_interview":
+      return role === "mentor" ? "/mentor/verification" : "/admin/verification";
     case "roadmap_update":
       return "/learner/roadmap";
     case "progress_update":
@@ -242,6 +244,7 @@ const TYPE_LABELS: Record<string, string> = {
   identity_verification: "Verification",
   application_submitted: "Application",
   application_review_required: "Admin Review",
+  mentor_interview: "Mentor Interview",
   roadmap_update: "Roadmap",
   progress_update: "Progress",
   career_advisor_update: "Career Advisor",

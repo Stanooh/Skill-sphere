@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { getAuthenticatedProfile } from '@/lib/supabase/authorization';
 import { createClient } from '@/lib/supabase/server';
+import { renderAccountRemovalEmail } from '@/lib/emailTemplates';
+import { getResendConfigurationStatus, sendResendEmail } from '@/lib/resendEmail';
 
 const requestSchema = z.object({
   userId: z.string().uuid(),
@@ -156,13 +158,16 @@ async function dispatchEmail(
     });
   }
 
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.RESEND_FROM_EMAIL?.trim();
-  if (!apiKey || !from) {
-    return respond(record, 'Account removal is confirmed, but email delivery is not configured on the server.', {
-      notificationStatus: 'failed',
-      notificationRetryable: true,
-    });
+  const configuration = getResendConfigurationStatus();
+  if (!configuration.configured) {
+    return respond(
+      record,
+      'Account removal is confirmed, but email is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL on the server.',
+      {
+        notificationStatus: 'failed',
+        notificationRetryable: true,
+      },
+    );
   }
 
   const markedSending = await updateEmailStatus(supabase, userId, 'sending');
@@ -174,58 +179,31 @@ async function dispatchEmail(
   }
 
   const recipientName = record.recipientName?.trim() || 'there';
-  const text = [
-    `Dear ${recipientName},`,
-    '',
-    'We are sorry to inform you that your SkillSphere account has been removed by an administrator.',
-    '',
-    'As a result, you will no longer be able to access your account or use the services associated with it.',
-    '',
-    'If you believe this action was taken in error or would like further clarification, please contact the SkillSphere support team for assistance.',
-    '',
-    'We appreciate the time you spent being part of the SkillSphere community and thank you for your understanding.',
-    '',
-    'Kind regards,',
-    'SkillSphere Administration Team',
-  ].join('\n');
+  const template = renderAccountRemovalEmail(recipientName);
+  const result = await sendResendEmail({
+    to: record.recipientEmail,
+    ...template,
+    idempotencyKey: `skillsphere/account-removal/${userId}`,
+  });
 
-  let response: Response;
-  try {
-    response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': `skillsphere/account-removal/${userId}`,
+  if (result.status === 'not_configured') {
+    await updateEmailStatus(supabase, userId, 'failed', { failureCode: 'missing_configuration' });
+    return respond(
+      record,
+      'Account removal is confirmed, but email is not configured. Set RESEND_API_KEY and RESEND_FROM_EMAIL on the server.',
+      {
+        notificationStatus: 'failed',
+        notificationRetryable: true,
       },
-      body: JSON.stringify({
-        from,
-        to: [record.recipientEmail],
-        subject: 'Important Notice Regarding Your SkillSphere Account',
-        text,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-  } catch (error) {
-    const failureCode = error instanceof Error && error.name === 'TimeoutError'
-      ? 'provider_timeout'
-      : 'provider_network_error';
-    console.error('[admin-account-removal] Provider response was indeterminate', { failureCode });
-    await updateEmailStatus(supabase, userId, 'indeterminate', { failureCode });
-    return respond(record, 'Account removal is confirmed, but email delivery is indeterminate. Check the provider before retrying.', {
-      notificationStatus: 'indeterminate',
-    });
+    );
   }
 
-  const providerResult: unknown = await response.json().catch(() => null);
-  const providerMessageId = isRecord(providerResult) && typeof providerResult.id === 'string'
-    ? providerResult.id
-    : null;
-  if (response.ok && providerMessageId) {
-    const recorded = await updateEmailStatus(supabase, userId, 'queued', { providerMessageId });
+  if (result.status === 'sent') {
+    const recorded = await updateEmailStatus(supabase, userId, 'queued', { providerMessageId: result.messageId });
     if (!recorded) {
-      return respond(record, 'The email provider accepted the notification; its status record could not be updated.', {
-        notificationStatus: 'queued',
+      await updateEmailStatus(supabase, userId, 'indeterminate', { failureCode: 'status_update_failed' });
+      return respond(record, 'The provider accepted the email, but its status could not be confirmed. Reconcile before retrying.', {
+        notificationStatus: 'indeterminate',
       });
     }
     return respond(record, 'The notification email was accepted and queued by the provider.', {
@@ -233,22 +211,23 @@ async function dispatchEmail(
     });
   }
 
-  const ambiguousProviderResponse = response.status === 408 || response.status >= 500 || response.ok;
-  const failureCode = response.ok ? 'provider_unconfirmed' : `provider_http_${response.status}`;
-  console.error('[admin-account-removal] Email provider did not confirm delivery', {
-    failureCode,
-    status: response.status,
-  });
-  if (ambiguousProviderResponse) {
-    await updateEmailStatus(supabase, userId, 'indeterminate', { failureCode });
+  if (result.status === 'indeterminate') {
+    await updateEmailStatus(supabase, userId, 'indeterminate', { failureCode: result.failureCode });
     return respond(record, 'Account removal is confirmed, but email delivery is indeterminate. Check the provider before retrying.', {
       notificationStatus: 'indeterminate',
     });
   }
 
-  const recorded = await updateEmailStatus(supabase, userId, 'failed', { failureCode });
+  console.error('[admin-account-removal] Provider rejected email', {
+    failureCode: result.failureCode,
+    status: result.providerStatus,
+  });
+  const recorded = await updateEmailStatus(supabase, userId, 'failed', { failureCode: result.failureCode });
+  const testingSenderGuidance = result.testingSender
+    ? ' With onboarding@resend.dev, Resend permits delivery only to the verified Resend account email; configure a verified sender domain to email other users.'
+    : '';
   return respond(record, recorded
-    ? 'Account removal is confirmed, but the email provider rejected the notification. You can retry the email.'
+    ? `Account removal is confirmed, but Resend rejected the notification. You can retry the email.${testingSenderGuidance}`
     : 'Account removal is confirmed, but the email status could not be recorded. Reconcile it before retrying.', {
     notificationStatus: recorded ? 'failed' : 'indeterminate',
     notificationRetryable: recorded,

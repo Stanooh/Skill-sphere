@@ -8,12 +8,12 @@ import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { CertificationReview } from '@/components/verification/CertificationReview';
+import { MentorInterviewAdminPanel } from '@/components/verification/MentorInterviewAdminPanel';
 import type { MentorApplicationWithDetails, MentorProfile } from '@/types';
 import {
   adminListApplications,
   adminReviewMentorCertification,
   adminApproveMentor,
-  adminSetCompetency,
   adminSetIdentity,
   adminRejectApplication,
   adminSuspendMentor,
@@ -34,25 +34,29 @@ export function AdminVerificationPage() {
   const [actionLoading, setActionLoading] = useState(false);
 
   const loadApplications = async () => {
-    const data = await adminListApplications();
-    setApplications(data);
-    setLoading(false);
+    try {
+      setApplications(await adminListApplications());
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Could not load mentor applications.', 'error');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
     if (!user) return;
     let active = true;
-    const load = async () => {
-      const data = await adminListApplications();
-      if (!active) return;
-      setApplications(data);
-      setLoading(false);
-    };
-    void load();
+    void adminListApplications().then((data) => {
+      if (active) setApplications(data);
+    }).catch((error: unknown) => {
+      if (active) show(error instanceof Error ? error.message : 'Could not load mentor applications.', 'error');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, show]);
 
   const filtered = useMemo(() => applications.filter((app) => {
     const matchesQuery = !query || app.applicantName?.toLowerCase().includes(query.toLowerCase());
@@ -61,48 +65,50 @@ export function AdminVerificationPage() {
   }), [applications, query, statusFilter]);
 
   const selected = applications.find((a) => a.id === selectedId) ?? filtered[0];
+  const canApproveSelected = Boolean(selected
+    && selected.status === 'pending_admin_approval'
+    && selected.identityVerified
+    && selected.competencyVerified);
 
   const selectedUserId = selected?.userId;
   const [mentorProfile, setMentorProfile] = useState<MentorProfile | null>(null);
   useEffect(() => {
     let active = true;
-    if (selectedUserId) getMyMentorProfile(selectedUserId).then((profile) => { if (active) setMentorProfile(profile); });
+    if (selectedUserId) {
+      getMyMentorProfile(selectedUserId)
+        .then((profile) => { if (active) setMentorProfile(profile); })
+        .catch(() => {
+          if (active) show('Could not load this mentor profile. Please refresh and try again.', 'error');
+        });
+    }
     return () => { active = false; };
-  }, [selectedUserId]);
+  }, [selectedUserId, show]);
 
   if (!user) return null;
 
   const handleAction = async (fn: () => Promise<{ success: boolean; error?: string }>, successMsg: string) => {
     if (!selected) return;
     setActionLoading(true);
-    const result = await fn();
-    setActionLoading(false);
-    if (result.success) {
-      show(successMsg, 'success');
-      setFeedback('');
-      setLoading(true);
-      await loadApplications();
-    } else {
-      show(result.error || 'Action failed', 'error');
+    try {
+      const result = await fn();
+      if (result.success) {
+        show(successMsg, 'success');
+        setFeedback('');
+        setLoading(true);
+        await loadApplications();
+      } else {
+        show(result.error || 'Action failed', 'error');
+      }
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'This administrative action could not be completed.', 'error');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const handleApprove = () => {
     if (!selected || !window.confirm('Approve this mentor application?')) return;
     handleAction(() => adminApproveMentor(selected.id), 'Mentor approved successfully.');
-  };
-
-  const handleCompetencyPass = () => {
-    if (!selected) return;
-    handleAction(() => adminSetCompetency(selected.id, true, feedback.trim() || undefined), 'Competency verification passed.');
-  };
-
-  const handleCompetencyFail = () => {
-    if (!selected || !feedback.trim()) {
-      show('Provide a reason for failing competency verification.', 'error');
-      return;
-    }
-    handleAction(() => adminSetCompetency(selected.id, false, feedback.trim()), 'Competency verification failed.');
   };
 
   const handleIdentityPass = () => {
@@ -338,6 +344,20 @@ export function AdminVerificationPage() {
                   </div>
                 </div>
 
+                <div className="mt-5">
+                  <MentorInterviewAdminPanel
+                    key={selected.id}
+                    applicationId={selected.id}
+                    applicantName={selected.applicantName ?? 'this applicant'}
+                    canSchedule={Boolean(selected.submittedAt)
+                      && ['pending_verification', 'verification_failed', 'pending_admin_approval'].includes(selected.status)}
+                    onAssessmentSaved={() => {
+                      setLoading(true);
+                      void loadApplications();
+                    }}
+                  />
+                </div>
+
                 {/* Reviewer note */}
                 <label className="label mt-5 block">Reviewer note
                   <textarea
@@ -358,19 +378,18 @@ export function AdminVerificationPage() {
                     Fail identity
                   </Button>
                   <span className="w-px bg-ink-200 mx-1" />
-                  <Button size="sm" className="min-h-11" onClick={handleCompetencyPass} disabled={actionLoading || selected.competencyVerified}>
-                    <Check className="h-4 w-4" /> Pass competency
-                  </Button>
-                  <Button size="sm" variant="secondary" className="min-h-11" onClick={handleCompetencyFail} disabled={actionLoading}>
-                    Fail competency
-                  </Button>
-                  <span className="w-px bg-ink-200 mx-1" />
                   <Button
                     size="sm"
                     className="min-h-11"
                     onClick={handleApprove}
-                    disabled={actionLoading || !selected.competencyVerified || selected.status === 'approved'}
-                    title={!selected.competencyVerified ? 'Competency must pass first' : ''}
+                    disabled={actionLoading || !canApproveSelected}
+                    title={!selected.identityVerified
+                      ? 'Identity verification must pass first'
+                      : !selected.competencyVerified
+                        ? 'A passed interview assessment is required first'
+                        : selected.status !== 'pending_admin_approval'
+                          ? 'The application is not awaiting final approval'
+                          : undefined}
                   >
                     <Check className="h-4 w-4" /> Approve mentor
                   </Button>

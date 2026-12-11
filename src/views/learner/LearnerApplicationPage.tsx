@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { useSkillCatalogue } from "@/components/profile/useSkillCatalogue";
 import { CertificationEvidence } from "@/components/verification/CertificationEvidence";
 import { CertificationUploadForm } from "@/components/verification/CertificationUploadForm";
+import { MentorInterviewApplicantCard } from "@/components/verification/MentorInterviewApplicantCard";
 import {
   isMentorCertificationEvidence,
   isValidMentorEvidenceUrl,
@@ -324,6 +325,10 @@ export function LearnerApplicationPage() {
               </p>
             )}
           </div>
+        )}
+
+        {application && application.status !== "not_applied" && (
+          <MentorInterviewApplicantCard applicationId={application.id} />
         )}
 
         <section className="card p-5 sm:p-6">

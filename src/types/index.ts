@@ -462,6 +462,34 @@ export interface MentorApplicationWithDetails extends MentorApplication {
   applicantEmail?: string;
 }
 
+export type MentorInterviewStatus = 'scheduled' | 'completed' | 'cancelled';
+export type MentorInterviewDecision = 'pass' | 'fail';
+
+export interface MentorInterview {
+  id: string;
+  applicationId: string;
+  userId?: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  timezone: string;
+  meetingUrl: string;
+  status: MentorInterviewStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MentorInterviewAdminRecord extends MentorInterview {
+  userId: string;
+  applicantName: string;
+  applicantEmail: string;
+  assessmentDecision: MentorInterviewDecision | null;
+  competencyScore: number | null;
+  communicationScore: number | null;
+  internalNotes: string | null;
+  applicantFeedback: string | null;
+  assessedAt: string | null;
+}
+
 export interface MentorAccessState {
   hasAccess: boolean;
   applicationStatus: MentorApplicationStatus;

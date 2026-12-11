@@ -13,6 +13,7 @@ import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { CertificationEvidence } from '@/components/verification/CertificationEvidence';
+import { MentorInterviewApplicantCard } from '@/components/verification/MentorInterviewApplicantCard';
 import type { MentorApplicationStatus, MentorApplication } from '@/types';
 
 interface StatusConfig {
@@ -133,6 +134,12 @@ export function MentorStatusScreen({
             </Link>
           )}
         </div>
+
+        {application?.id && (
+          <div className="max-w-2xl mx-auto">
+            <MentorInterviewApplicantCard applicationId={application.id} />
+          </div>
+        )}
 
         {certifications.length > 0 && (
           <section className="card mt-6 space-y-3 p-6">

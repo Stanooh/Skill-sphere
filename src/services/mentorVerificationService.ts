@@ -427,7 +427,7 @@ export async function adminListApplications(): Promise<MentorApplicationWithDeta
 
   if (applicationError) {
     reportError('list applications', applicationError);
-    return [];
+    throw new Error('Could not load mentor applications. Please refresh and try again.');
   }
 
   const rows = applications as DbApplication[];
