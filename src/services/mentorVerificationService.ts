@@ -1,6 +1,10 @@
 import { createClient } from '@/lib/supabase/client';
 import { getErrorMessage, isNetworkError, NetworkError, reportNetworkError } from '@/lib/network';
-import { isCertificateDocument, isValidMentorEvidenceUrl } from '@/lib/mentorEvidence';
+import {
+  isCertificateDocument,
+  isValidMentorEvidenceUrl,
+  MENTOR_EVIDENCE_REQUIRED,
+} from '@/lib/mentorEvidence';
 import type {
   MentorApplication,
   MentorApplicationEvidence,
@@ -47,30 +51,51 @@ type DbSkill = {
 
 function reportError(operation: string, error: unknown): void {
   reportNetworkError(error);
-  const supabaseError = (error ?? {}) as {
-    message?: unknown;
-    details?: unknown;
-    hint?: unknown;
+  const diagnostic = (error ?? {}) as {
+    name?: unknown;
     code?: unknown;
     status?: unknown;
   };
-  let raw: unknown = error;
-  try {
-    raw = error instanceof Error
-      ? { name: error.name, message: error.message, stack: error.stack }
-      : JSON.parse(JSON.stringify(error));
-  } catch {
-    raw = String(error);
-  }
   console.error(`[mentor-verification] ${operation} failed`, {
     operation,
-    raw,
-    message: typeof supabaseError?.message === 'string' ? supabaseError.message : undefined,
-    details: typeof supabaseError?.details === 'string' ? supabaseError.details : undefined,
-    hint: typeof supabaseError?.hint === 'string' ? supabaseError.hint : undefined,
-    code: typeof supabaseError?.code === 'string' ? supabaseError.code : undefined,
-    status: typeof supabaseError?.status === 'number' ? supabaseError.status : undefined,
+    errorName:
+      typeof diagnostic.name === 'string' ? diagnostic.name : undefined,
+    code: typeof diagnostic.code === 'string' ? diagnostic.code : undefined,
+    status: typeof diagnostic.status === 'number' ? diagnostic.status : undefined,
   });
+}
+
+function getSubmissionErrorMessage(error: unknown, fallback: string): string {
+  const message =
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof error.message === 'string'
+      ? error.message
+      : '';
+
+  if (message.includes('Add at least one valid GitHub, LinkedIn or portfolio URL')) {
+    return MENTOR_EVIDENCE_REQUIRED;
+  }
+  if (message === 'Authentication required') {
+    return 'Your session has expired. Please sign in again.';
+  }
+  if (message === 'Only mentor accounts can submit mentor applications') {
+    return 'This account is not configured for mentor applications. Please contact support.';
+  }
+  if (message === 'At least one skill must be selected') {
+    return 'Please select at least one skill you can teach.';
+  }
+  if (
+    message === 'Selected skills contain invalid skill data' ||
+    message === 'Selected skills contain duplicate skill IDs'
+  ) {
+    return 'Your selected skills could not be validated. Please review them and try again.';
+  }
+  if (message === 'Application not found or cannot be submitted') {
+    return 'Your application is no longer editable. Refresh to see its current status.';
+  }
+  return getErrorMessage(error, fallback);
 }
 
 function mapApplication(row: DbApplication): MentorApplication {
@@ -144,7 +169,11 @@ async function getApplicationForOwner(
 export async function getMyApplication(): Promise<MentorApplication | null> {
   const supabase = createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (isNetworkError(authError)) throw new NetworkError(authError);
+  if (authError) {
+    reportError('resolve applicant for application lookup', authError);
+    if (isNetworkError(authError)) throw new NetworkError(authError);
+    throw new Error(getErrorMessage(authError, 'Your session could not be verified. Please sign in again.'));
+  }
   return user ? getApplicationForOwner(supabase, user.id) : null;
 }
 
@@ -327,10 +356,16 @@ export async function createOrUpdateApplication(
     portfolioUrl?: string;
   }
 ): Promise<MentorApplication | null> {
-  const userId = await getAuthenticatedUserId();
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError) {
+    reportError('get authenticated user', authError);
+    if (isNetworkError(authError)) throw new NetworkError(authError);
+    throw new Error('Your session could not be verified. Please sign in again.');
+  }
+  const userId = user?.id ?? null;
   if (!userId) return null;
 
-  const supabase = createClient();
   const values = {
     professional_headline: fields.professionalHeadline.trim(),
     biography: fields.biography.trim(),
@@ -358,20 +393,105 @@ export async function createOrUpdateApplication(
 
 export async function submitApplication(
   applicationId: string,
-  selectedSkills: { skillId: string; skillName: string }[] = []
-): Promise<{ success: boolean; error?: string }> {
-  const supabase = createClient();
-  const { error } = selectedSkills.length
-    ? await supabase.rpc('submit_mentor_application_with_skills', { application_id: applicationId, selected_skills: selectedSkills })
-    : await supabase.rpc('submit_mentor_application', { application_id: applicationId });
-  if (error) {
-    reportError('submit application with existing RPC', error);
+  selectedSkills: { skillId: string; skillName: string }[]
+): Promise<
+  | { success: true; application: MentorApplication }
+  | { success: false; error: string }
+> {
+  const skills = selectedSkills.map(({ skillId, skillName }) => ({
+    skillId: skillId.trim(),
+    skillName: skillName.trim(),
+  }));
+  const skillIds = new Set(skills.map(({ skillId }) => skillId));
+  if (
+    skills.length === 0 ||
+    skills.some(({ skillId, skillName }) => !skillId || !skillName) ||
+    skillIds.size !== skills.length
+  ) {
     return {
       success: false,
-      error: getErrorMessage(error, 'The application could not be submitted. Please try again.'),
+      error: 'Select at least one valid, unique skill you can teach.',
     };
   }
-  return { success: true };
+  console.debug('[mentor-application] Selected skills validated.');
+
+  const supabase = createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError) {
+    reportError('resolve applicant before submission', authError);
+    return {
+      success: false,
+      error: getErrorMessage(authError, 'Your session could not be verified. Please sign in again.'),
+    };
+  }
+  if (!user) {
+    return {
+      success: false,
+      error: 'Your session has expired. Please sign in again.',
+    };
+  }
+  console.debug('[mentor-application] Authenticated applicant resolved.');
+
+  console.debug('[mentor-application] Secured submission RPC invoked.');
+  let submissionError: unknown = null;
+  try {
+    const { error } = await supabase.rpc('submit_mentor_application_with_skills', {
+      application_id: applicationId,
+      selected_skills: skills,
+    });
+    submissionError = error;
+    if (error) reportError('submit application with skills RPC', error);
+  } catch (error) {
+    submissionError = error;
+    reportError('submit application with skills RPC', error);
+  }
+
+  let application: MentorApplication | null;
+  let persistedSkills: MentorApplicationSkill[];
+  try {
+    application = await getApplicationForOwner(supabase, user.id);
+    if (application?.id !== applicationId) {
+      throw new Error('The saved application could not be confirmed for this account.');
+    }
+    persistedSkills = await getMyApplicationSkills(applicationId);
+  } catch (error) {
+    reportError('confirm submitted application persistence', error);
+    return {
+      success: false,
+      error: submissionError
+        ? getSubmissionErrorMessage(submissionError, 'The application could not be submitted. Please try again.')
+        : getErrorMessage(error, 'The application was submitted but its saved status could not be confirmed. Refresh and retry.'),
+    };
+  }
+
+  const missingSkills = skills.filter((skill) =>
+    !persistedSkills.some(
+      (saved) =>
+        saved.skillId === skill.skillId &&
+        (saved.status === 'verified' || saved.skillName === skill.skillName),
+    ),
+  );
+  if (
+    application.status !== 'pending_verification' ||
+    !application.submittedAt ||
+    missingSkills.length > 0
+  ) {
+    console.error('[mentor-application] Persistence confirmation did not match the submission.', {
+      status: application.status,
+      submittedAtPresent: Boolean(application.submittedAt),
+      missingSkillCount: missingSkills.length,
+    });
+    return {
+      success: false,
+      error: submissionError
+        ? getSubmissionErrorMessage(submissionError, 'The application could not be submitted. Please try again.')
+        : 'The application was not fully saved. Please try again.',
+    };
+  }
+
+  console.debug('[mentor-application] Application and selected skills persistence confirmed.');
+  console.debug('[mentor-application] Pending application status confirmed.');
+  return { success: true, application };
 }
 
 export async function upsertSkillVerification(

@@ -49,7 +49,10 @@ export function LearnerApplicationPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const pending = useRef(false);
+  const evidenceSectionRef = useRef<HTMLElement | null>(null);
+  const skillsSectionRef = useRef<HTMLElement | null>(null);
   const [application, setApplication] = useState<MentorApplication | null>(
     null,
   );
@@ -238,25 +241,56 @@ export function LearnerApplicationPage() {
 
   const submit = async () => {
     if (!isEditable || pending.current) return;
-    if (linkedInInvalid || githubInvalid || portfolioInvalid) {
-      setEvidenceError("Correct or clear the invalid profile URL fields.");
-      return;
+    console.debug("[mentor-application] Submit button clicked.");
+    const invalidUrls = [
+      linkedInInvalid ? "LinkedIn" : null,
+      githubInvalid ? "GitHub" : null,
+      portfolioInvalid ? "portfolio" : null,
+    ].filter((field): field is string => field !== null);
+    const evidenceIssues: string[] = [];
+    if (invalidUrls.length > 0) {
+      evidenceIssues.push(
+        `Correct or clear the invalid ${invalidUrls.join(", ")} URL${invalidUrls.length > 1 ? "s" : ""}.`,
+      );
     }
-    if (!hasEvidence) {
-      setEvidenceError(MENTOR_EVIDENCE_REQUIRED);
-      return;
-    }
+    if (!hasEvidence) evidenceIssues.push(MENTOR_EVIDENCE_REQUIRED);
+
+    const validationMessages = [...evidenceIssues];
+    setEvidenceError(evidenceIssues.length > 0 ? evidenceIssues.join(" ") : null);
     if (selectedSkills.length === 0) {
-      setSkillError("Select at least one skill to teach.");
+      const message = "Please select at least one skill you can teach.";
+      setSkillError(message);
+      validationMessages.push(message);
+    } else {
+      setSkillError(null);
+    }
+
+    if (validationMessages.length > 0) {
+      console.debug("[mentor-application] Required information validation failed.");
+      show(
+        `Please complete the following before submitting: ${validationMessages.join(" ")}`,
+        "warning",
+      );
+      const firstIncompleteSection =
+        evidenceIssues.length > 0
+          ? evidenceSectionRef.current
+          : skillsSectionRef.current;
+      firstIncompleteSection?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
       return;
     }
-    setEvidenceError(null);
-    setSkillError(null);
+
+    console.debug("[mentor-application] Required information validation passed.");
     pending.current = true;
     setWorking(true);
+    setSubmitting(true);
     const fallback = "Could not submit the application. Please try again.";
+    let submittedApplication: MentorApplication | null = null;
     try {
       const draft = await saveProfessionalDetails();
+      console.debug("[mentor-application] Professional verification details saved.");
       const result = await submitApplication(
         draft.id,
         selectedSkills.map(({ id, name }) => ({
@@ -265,13 +299,35 @@ export function LearnerApplicationPage() {
         })),
       );
       if (!result.success) throw new Error(result.error || fallback);
-      setApplication({ ...draft, status: "pending_verification" });
-      show("Application submitted for review.", "success");
+      submittedApplication = result.application;
     } catch (error) {
-      show(getErrorMessage(error, fallback), "error");
+      if (!submittedApplication) {
+        show(getErrorMessage(error, fallback), "error");
+        return;
+      }
     } finally {
-      pending.current = false;
+      if (!submittedApplication) pending.current = false;
       setWorking(false);
+      setSubmitting(false);
+    }
+
+    if (!submittedApplication) return;
+    setApplication(submittedApplication);
+    show("Application submitted for review.", "success");
+    try {
+      console.debug("[mentor-application] Navigating to the restricted status route.");
+      router.replace("/mentor");
+    } catch (navigationError) {
+      console.error("[mentor-application] Status navigation failed.", {
+        name:
+          navigationError instanceof Error
+            ? navigationError.name
+            : "UnknownError",
+      });
+      show(
+        "Your application was submitted, but we could not open its status page. Refresh to check its status.",
+        "warning",
+      );
     }
   };
 
@@ -387,7 +443,10 @@ export function LearnerApplicationPage() {
           </div>
         </section>
 
-        <section className="card p-5 sm:p-6">
+        <section
+          ref={evidenceSectionRef}
+          className="card p-5 sm:p-6"
+        >
           <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-brand-800">
@@ -560,7 +619,10 @@ export function LearnerApplicationPage() {
         </section>
 
         {isEditable && (
-          <section className="card p-5 sm:p-6">
+          <section
+            ref={skillsSectionRef}
+            className="card p-5 sm:p-6"
+          >
             <div className="mb-5">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-brand-800">
                 Section 3
@@ -678,8 +740,12 @@ export function LearnerApplicationPage() {
                   size="lg"
                   onClick={submit}
                   disabled={working}
+                  loading={submitting}
                 >
-                  <Send className="h-4 w-4" /> Submit Application for Review
+                  {!submitting && <Send className="h-4 w-4" />}
+                  {submitting
+                    ? "Submitting Application..."
+                    : "Submit Application for Review"}
                 </Button>
               </div>
             </div>

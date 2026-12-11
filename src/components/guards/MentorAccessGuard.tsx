@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { checkMentorAccess } from '@/services/mentorVerificationService';
 import { getMyMentorProfile } from '@/services/mentorProfileService';
@@ -27,6 +27,7 @@ type GuardState =
 export function MentorAccessGuard({ children, allowPending = false, excludeApproved = false }: MentorAccessGuardProps) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const [state, setState] = useState<GuardState>({ phase: 'loading' });
 
   useEffect(() => {
@@ -88,6 +89,14 @@ export function MentorAccessGuard({ children, allowPending = false, excludeAppro
       active = false;
     };
   }, [user, loading, router, allowPending, excludeApproved]);
+
+  useEffect(() => {
+    if (pathname === '/mentor' && state.phase === 'denied') {
+      console.debug('[mentor-application] Restricted status route rendered.', {
+        status: state.status,
+      });
+    }
+  }, [pathname, state]);
 
   if (state.phase === 'error') {
     return <p role="alert" className="p-6 text-center text-sm text-red-600">{state.message}</p>;
