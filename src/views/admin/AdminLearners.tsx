@@ -11,6 +11,7 @@ import { getAdminLearners } from '@/services/adminService';
 import type { AdminLearnerRow } from '@/services/adminService';
 import { getAdminSkills } from '@/services/adminService';
 import type { AdminSkillRow } from '@/services/adminService';
+import { getErrorMessage } from '@/lib/network';
 
 export function AdminLearnersPage() {
   const [learners, setLearners] = useState<AdminLearnerRow[]>([]);
@@ -33,7 +34,7 @@ export function AdminLearnersPage() {
           setSkills(skillsData);
         }
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load learner data');
+        if (active) setError(getErrorMessage(err, 'Could not load learner data. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }

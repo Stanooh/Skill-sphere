@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui';
 import { Search, BookOpen, Loader2, AlertTriangle, Users, Clock, Calendar } from 'lucide-react';
 import { getAdminWorkshops } from '@/services/adminService';
 import type { AdminWorkshopRow } from '@/services/adminService';
+import { getErrorMessage } from '@/lib/network';
 
 export function AdminWorkshopsPage() {
   const [workshops, setWorkshops] = useState<AdminWorkshopRow[]>([]);
@@ -26,7 +27,7 @@ export function AdminWorkshopsPage() {
         const data = await getAdminWorkshops();
         if (active) setWorkshops(data);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load workshops');
+        if (active) setError(getErrorMessage(err, 'Could not load workshops. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }

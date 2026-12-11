@@ -5,6 +5,7 @@ import { Camera, Trash2, Upload, AlertCircle } from 'lucide-react';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { validateAvatarFile, createAvatarPreview } from '@/services/avatarService';
+import { getErrorMessage } from '@/lib/network';
 
 interface ProfilePictureUploadProps {
   currentAvatarUrl?: string;
@@ -66,7 +67,7 @@ export function ProfilePictureUpload({
       try {
         const res = await onSave(file);
         if (!res.success) {
-          setError(res.error || 'Failed to upload profile picture.');
+          setError(getErrorMessage(res.error, 'Failed to upload profile picture.'));
         } else {
           setSelectedFile(null);
           setSelectedPreviewUrl(null);
@@ -90,7 +91,7 @@ export function ProfilePictureUpload({
     try {
       const res = await onSave(selectedFile);
       if (!res.success) {
-        setError(res.error || 'Failed to save profile picture.');
+        setError(getErrorMessage(res.error, 'Failed to save profile picture.'));
       } else {
         setSelectedFile(null);
         setSelectedPreviewUrl(null);
@@ -119,7 +120,7 @@ export function ProfilePictureUpload({
       try {
         const res = await onRemove();
         if (!res.success) {
-          setError(res.error || 'Failed to remove profile picture.');
+          setError(getErrorMessage(res.error, 'Failed to remove profile picture.'));
         } else {
           setSelectedPreviewUrl(null);
           if (fileInputRef.current) fileInputRef.current.value = '';

@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui';
 import { Plus, Trash2, Bookmark, Loader2, AlertTriangle, Search, Users } from 'lucide-react';
 import { getAdminSkills, adminCreateSkill, adminDeleteSkill } from '@/services/adminService';
 import type { AdminSkillRow } from '@/services/adminService';
+import { getErrorMessage } from '@/lib/network';
 
 export function AdminSkillsPage() {
   const { show } = useToast();
@@ -31,7 +32,7 @@ export function AdminSkillsPage() {
       const data = await getAdminSkills();
       setSkills(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load skills');
+      setError(getErrorMessage(err, 'Could not load skills. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -46,7 +47,7 @@ export function AdminSkillsPage() {
         const data = await getAdminSkills();
         if (active) setSkills(data);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load skills');
+        if (active) setError(getErrorMessage(err, 'Could not load skills. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }

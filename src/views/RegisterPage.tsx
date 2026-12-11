@@ -97,15 +97,17 @@ export function RegisterPage() {
 
       if (res.accountExists) {
         setAccountExists(true);
-        setError(
+        const message =
           res.error ??
-            "An account with this email already exists. Please log in to continue.",
-        );
+          "An account with this email already exists. Please log in to continue.";
+        setError(message);
+        show(message, "error");
         return;
       }
 
       if (res.error) {
         setError(res.error);
+        show(res.error, "error");
         return;
       }
 
@@ -118,14 +120,18 @@ export function RegisterPage() {
         router.push(
           res.user.role === "mentor" ? "/mentor/apply" : "/learner/profile",
         );
+      } else {
+        const message = "Could not create your account. Please try again.";
+        setError(message);
+        show(message, "error");
       }
     } catch (error) {
-      setError(
-        getErrorMessage(
-          error,
-          "Could not create your account. Please try again.",
-        ),
+      const message = getErrorMessage(
+        error,
+        "Could not create your account. Please try again.",
       );
+      setError(message);
+      show(message, "error");
     } finally {
       submitting.current = false;
       setIsSubmitting(false);

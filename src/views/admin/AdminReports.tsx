@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { getAdminReportData } from '@/services/adminService';
 import type { AdminReportData } from '@/services/adminService';
+import { getErrorMessage } from '@/lib/network';
 
 export function AdminReportsPage() {
   const [data, setData] = useState<AdminReportData | null>(null);
@@ -28,7 +29,7 @@ export function AdminReportsPage() {
         const result = await getAdminReportData();
         if (active) setData(result);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load reports');
+        if (active) setError(getErrorMessage(err, 'Could not load reports. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }

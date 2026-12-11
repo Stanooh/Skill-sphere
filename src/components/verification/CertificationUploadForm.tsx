@@ -8,6 +8,7 @@ import {
   isValidMentorEvidenceUrl,
 } from "@/lib/mentorEvidence";
 import { getErrorMessage } from "@/lib/network";
+import { toast } from "@/lib/toast";
 import type {
   MentorCertificationInput,
   MentorCertificationUploadStage,
@@ -65,13 +66,15 @@ export function CertificationUploadForm({
       setFile(null);
       attemptId.current = null;
       if (fileInput.current) fileInput.current.value = "";
+      toast.success("Certification added successfully.");
     } catch (error) {
-      setError(
-        getErrorMessage(
-          error,
-          "Could not add the certification. Please try again.",
-        ),
+      console.error("[certification] Upload failed:", error);
+      const message = getErrorMessage(
+        error,
+        "Could not add the certification. Please try again.",
       );
+      setError(message);
+      toast.error(message);
     } finally {
       uploading.current = false;
       setStage(null);

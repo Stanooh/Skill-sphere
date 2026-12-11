@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui';
 import { Search, Compass, Star, MapPin, Loader2, AlertTriangle } from 'lucide-react';
 import { getAdminMentors } from '@/services/adminService';
 import type { AdminMentorRow } from '@/services/adminService';
+import { getErrorMessage } from '@/lib/network';
 
 export function AdminMentorsPage() {
   const [mentors, setMentors] = useState<AdminMentorRow[]>([]);
@@ -27,7 +28,7 @@ export function AdminMentorsPage() {
         const data = await getAdminMentors();
         if (active) setMentors(data);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load mentors');
+        if (active) setError(getErrorMessage(err, 'Could not load mentors. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }

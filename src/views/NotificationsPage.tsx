@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/context/ToastContext";
 import { getErrorMessage } from "@/lib/network";
 import {
   getNotifications,
@@ -24,6 +25,7 @@ import type { Notification } from "@/types";
 
 export function NotificationsPage() {
   const { user } = useAuth();
+  const { show } = useToast();
   const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,12 +107,12 @@ export function NotificationsPage() {
       setError(null);
     } catch (error) {
       if (activeUserId.current === user.id) {
-        setError(
-          getErrorMessage(
-            error,
-            "Could not mark notifications as read. Please retry.",
-          ),
+        const message = getErrorMessage(
+          error,
+          "Could not mark notifications as read. Please retry.",
         );
+        setError(message);
+        show(message, "error");
       }
     }
   };
@@ -128,12 +130,12 @@ export function NotificationsPage() {
         setError(null);
       } catch (error) {
         if (activeUserId.current === user.id) {
-          setError(
-            getErrorMessage(
-              error,
-              "Could not update this notification. Please retry.",
-            ),
+          const message = getErrorMessage(
+            error,
+            "Could not update this notification. Please retry.",
           );
+          setError(message);
+          show(message, "error");
         }
         return;
       }

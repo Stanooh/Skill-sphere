@@ -12,6 +12,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { getErrorMessage } from '@/lib/network';
+import { toast } from '@/lib/toast';
 import type { Conversation, DirectMessage } from '@/types';
 import {
   getConversationMessages,
@@ -77,12 +78,16 @@ export function ChatView({
       setTimeout(() => scrollToBottom('auto'), 50);
     }).catch((error: unknown) => {
       if (!active) return;
-      setLoadError(getErrorMessage(error, 'Could not load your messages. Please try again.'));
+      const message = getErrorMessage(error, 'Could not load your messages. Please try again.');
+      setLoadError(message);
+      toast.error(message);
       setLoading(false);
     });
 
     // Mark messages as read
-    void markConversationRead(conversation.id, currentUserId);
+    void markConversationRead(conversation.id, currentUserId).catch((error: unknown) => {
+      console.error('[messaging] Could not mark conversation as read:', error);
+    });
 
     // Subscribe to new real-time messages
     const unsubscribe = subscribeToConversation(conversation.id, (newMsg) => {
@@ -95,7 +100,9 @@ export function ChatView({
 
       // If message is from other user, mark as read
       if (newMsg.senderId !== currentUserId) {
-        void markConversationRead(conversation.id, currentUserId);
+        void markConversationRead(conversation.id, currentUserId).catch((error: unknown) => {
+          console.error('[messaging] Could not mark conversation as read:', error);
+        });
       }
     });
 
@@ -125,7 +132,9 @@ export function ChatView({
       setTimeout(() => scrollToBottom('smooth'), 50);
       onMessageSent?.();
     } catch (error) {
-      setSendError(getErrorMessage(error, fallback));
+      const message = getErrorMessage(error, fallback);
+      setSendError(message);
+      toast.error(message);
     } finally {
       sendingMessage.current = false;
       setSending(false);

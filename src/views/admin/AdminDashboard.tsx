@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { getAdminDashboardData } from "@/services/adminService";
 import type { AdminDashboardData } from "@/services/adminService";
+import { getErrorMessage } from "@/lib/network";
 
 export function AdminDashboard() {
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -41,11 +42,7 @@ export function AdminDashboard() {
         }
       } catch (err) {
         if (active)
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Failed to load dashboard data",
-          );
+          setError(getErrorMessage(err, "Could not load dashboard data. Please try again."));
       } finally {
         if (active) setLoading(false);
       }

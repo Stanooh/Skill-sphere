@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Search, Trash2, Users, Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { getAdminAllUsers, adminDeleteUser } from '@/services/adminService';
 import type { AdminDeleteUserResult, AdminProfile } from '@/services/adminService';
+import { getErrorMessage } from '@/lib/network';
 
 interface RemovalNotice {
   userId: string;
@@ -43,7 +44,7 @@ export function AdminUsersPage() {
       const data = await getAdminAllUsers();
       setUsers(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load users');
+      setError(getErrorMessage(err, 'Could not load users. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -58,7 +59,7 @@ export function AdminUsersPage() {
         const data = await getAdminAllUsers();
         if (active) setUsers(data);
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Failed to load users');
+        if (active) setError(getErrorMessage(err, 'Could not load users. Please try again.'));
       } finally {
         if (active) setLoading(false);
       }

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
 import { getErrorMessage } from '@/lib/network';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ConversationList } from '@/components/messaging/ConversationList';
@@ -17,6 +18,7 @@ import {
 
 export function MessagesView() {
   const { user, loading: authLoading } = useAuth();
+  const { show } = useToast();
   const searchParams = useSearchParams();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -29,6 +31,7 @@ export function MessagesView() {
   const convIdParam = searchParams.get('conversationId');
 
   const selectedConvIdRef = useRef<string | null>(null);
+  const loadFailureReported = useRef(false);
 
   useEffect(() => {
     selectedConvIdRef.current = selectedConv?.id ?? null;
@@ -41,18 +44,21 @@ export function MessagesView() {
     try {
       const list = await getUserConversations(user.id);
       setConversations(list);
+      loadFailureReported.current = false;
       return list;
     } catch (err: unknown) {
-      const errMsg =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: string }).message)
-          : 'Failed to load conversations from database';
-      setError(getErrorMessage(err, errMsg));
+      console.error('[messaging] Could not load conversations:', err);
+      const message = getErrorMessage(err, 'Could not load conversations. Please try again.');
+      setError(message);
+      if (!loadFailureReported.current) {
+        show(message, 'error');
+        loadFailureReported.current = true;
+      }
       return null;
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [show, user]);
 
   // Initial load and real-time subscription
   useEffect(() => {
@@ -88,6 +94,7 @@ export function MessagesView() {
             }
           } catch (createErr) {
             console.error('[messaging] Error auto-initiating conversation with mentor', createErr);
+            show('Could not start this conversation. Please try again.', 'error');
           }
         }
       } else if (convIdParam) {
@@ -110,7 +117,7 @@ export function MessagesView() {
       active = false;
       unsubscribe();
     };
-  }, [user, authLoading, mentorIdParam, convIdParam, loadConversations]);
+  }, [user, authLoading, mentorIdParam, convIdParam, loadConversations, show]);
 
   if (authLoading) {
     return (

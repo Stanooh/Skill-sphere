@@ -9,10 +9,12 @@ import { Input } from '@/components/ui/Input';
 import { validateEmailFormat } from '@/utils/passwordValidation';
 import { requestPasswordReset } from '@/services/passwordResetService';
 import { getErrorMessage } from '@/lib/network';
+import { useToast } from '@/context/ToastContext';
 
 const resetError = 'We could not send reset instructions right now. Please try again.';
 
 export function ForgotPasswordPage() {
+  const { show } = useToast();
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
@@ -33,17 +35,21 @@ export function ForgotPasswordPage() {
     setIsSubmitting(true);
     try {
       const result = await requestPasswordReset(emailResult.normalized);
+      const message = result.success
+        ? 'If an account exists for this email, password reset instructions have been sent.'
+        : result.error || resetError;
       setFeedback({
         type: result.success ? 'success' : 'error',
-        message: result.success
-          ? 'If an account exists for this email, password reset instructions have been sent.'
-          : result.error || resetError,
+        message,
       });
+      show(message, result.success ? 'success' : 'error');
     } catch (error) {
+      const message = getErrorMessage(error, resetError);
       setFeedback({
         type: 'error',
-        message: getErrorMessage(error, resetError),
+        message,
       });
+      show(message, 'error');
     } finally {
       submitting.current = false;
       setIsSubmitting(false);

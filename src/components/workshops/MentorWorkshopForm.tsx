@@ -7,6 +7,8 @@ import { Modal } from '@/components/ui/Modal';
 import { WorkshopCoverImage } from '@/components/workshops/WorkshopCoverImage';
 import { isValidImageUrl, validateWorkshopCoverFile } from '@/lib/workshopCover';
 import { useSkillCatalogue } from '@/components/profile/useSkillCatalogue';
+import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/lib/network';
 import {
   getWorkshopCoverObjectPath,
   saveMentorWorkshop,
@@ -194,6 +196,7 @@ export function MentorWorkshopForm({ mentorId, open, workshop, onClose, onSaved 
 }
 
 function MentorWorkshopFormFields({ mentorId, open, workshop, onClose, onSaved }: MentorWorkshopFormProps) {
+  const { show } = useToast();
   const [form, setForm] = useState<FormState>(() => toFormState(workshop));
   const [coverDefaults] = useState(() => getInitialCoverState(workshop, mentorId));
   const [coverMethod, setCoverMethod] = useState<CoverMethod | null>(coverDefaults.method);
@@ -297,7 +300,9 @@ function MentorWorkshopFormFields({ mentorId, open, workshop, onClose, onSaved }
       await saveMentorWorkshop(mentorId, buildInput(form, cover), workshop?.id, publish, () => setUploadingCover(true));
       onSaved(publish ? 'Workshop published.' : workshop ? 'Workshop updated.' : 'Draft saved.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save the workshop.');
+      const message = getErrorMessage(err, 'Could not save the workshop.');
+      setError(message);
+      show(message, 'error');
     } finally {
       setUploadingCover(false);
       setSaving(false);

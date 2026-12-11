@@ -10,6 +10,7 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { validatePasswordStrength } from '@/utils/passwordValidation';
 import { establishRecoverySession, updatePassword } from '@/services/passwordResetService';
 import { getErrorMessage, isNetworkError } from '@/lib/network';
+import { toast } from '@/lib/toast';
 
 type PageState = 'checking' | 'ready' | 'invalid' | 'retry' | 'success';
 const linkError = 'This password reset link is invalid or has expired.';
@@ -36,7 +37,9 @@ export function ResetPasswordPage() {
         setPageState('ready');
       } catch (error) {
         if (!active) return;
-        setError(getErrorMessage(error, linkError));
+        const message = getErrorMessage(error, linkError);
+        setError(message);
+        toast.error(message);
         setPageState(isNetworkError(error) ? 'retry' : 'invalid');
       }
     }
@@ -70,19 +73,25 @@ export function ResetPasswordPage() {
     try {
       const result = await updatePassword(newPassword);
       if (!result.success) {
-        setError(result.error || fallback);
+        const message = result.error || fallback;
+        setError(message);
+        toast.error(message);
         return;
       }
       setPageState('success');
       if (result.signOutError) {
         setError(result.signOutError);
+        toast.warning(result.signOutError);
       } else {
+        toast.success('Your password has been updated.');
         redirectTimer.current = setTimeout(() => {
           router.replace('/login?passwordReset=true');
         }, 1800);
       }
     } catch (error) {
-      setError(getErrorMessage(error, fallback));
+      const message = getErrorMessage(error, fallback);
+      setError(message);
+      toast.error(message);
     } finally {
       submitting.current = false;
       setIsSubmitting(false);

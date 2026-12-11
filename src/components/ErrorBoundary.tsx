@@ -1,6 +1,7 @@
 'use client';
 
 import { Component, type ReactNode, type ErrorInfo } from 'react';
+import { toast } from '@/lib/toast';
 
 interface Props {
   children: ReactNode;
@@ -8,21 +9,21 @@ interface Props {
 
 interface State {
   hasError: boolean;
-  error: Error | null;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Application error:', error, errorInfo);
+    toast.error('An unexpected error occurred. Please refresh the page.');
   }
 
   render() {
@@ -33,28 +34,10 @@ export class ErrorBoundary extends Component<Props, State> {
             Something went wrong
           </h1>
           <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-            The app encountered an error while loading. Try clearing your browser&apos;s local storage
-            and refreshing the page.
+            The app encountered an unexpected error. Please refresh the page to continue.
           </p>
-          <pre style={{
-            background: 'var(--surface-card)',
-            color: 'var(--text-secondary)',
-            border: '1px solid var(--border)',
-            padding: '1rem',
-            borderRadius: '0.5rem',
-            fontSize: '0.875rem',
-            overflow: 'auto',
-            whiteSpace: 'pre-wrap',
-          }}>
-            {this.state.error?.message ?? 'Unknown error'}
-          </pre>
           <button
             onClick={() => {
-              try {
-                localStorage.clear();
-              } catch {
-                // ignore
-              }
               window.location.reload();
             }}
             style={{
@@ -68,7 +51,7 @@ export class ErrorBoundary extends Component<Props, State> {
               fontSize: '0.875rem',
             }}
           >
-            Clear storage and reload
+            Reload application
           </button>
         </div>
       );

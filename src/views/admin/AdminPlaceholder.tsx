@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { NotificationsPage } from '@/views/NotificationsPage';
+import { useToast } from '@/context/ToastContext';
+import { getErrorMessage } from '@/lib/network';
 
 export function AdminNotificationsPage() {
   return <NotificationsPage />;
@@ -23,6 +25,7 @@ function AdminAccountSettings({ name, email, refreshUser }: {
   email: string;
   refreshUser: () => Promise<void>;
 }) {
+  const { show } = useToast();
   const [displayName, setDisplayName] = useState(name);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -43,8 +46,11 @@ function AdminAccountSettings({ name, email, refreshUser }: {
       setDisplayName(savedName);
       await refreshUser();
       setMessage('Display name saved.');
+      show('Display name saved.', 'success');
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not save your display name.');
+      const errorMessage = getErrorMessage(error, 'Could not save your display name.');
+      setMessage(errorMessage);
+      show(errorMessage, 'error');
     } finally { setSaving(false); }
   }
 

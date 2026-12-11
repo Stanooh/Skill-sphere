@@ -291,6 +291,8 @@ export function LearnerProfilePage() {
                     const res = await uploadUserAvatar(user.id, file);
                     if (res.success) {
                       show('Profile picture updated successfully.', 'success');
+                    } else {
+                      show(res.error || 'Could not save your profile picture.', 'error');
                     }
                     return res;
                   }}
@@ -298,6 +300,8 @@ export function LearnerProfilePage() {
                     const res = await removeUserAvatar(user.id);
                     if (res.success) {
                       show('Profile picture removed.', 'info');
+                    } else {
+                      show(res.error || 'Could not remove your profile picture.', 'error');
                     }
                     return res;
                   }}

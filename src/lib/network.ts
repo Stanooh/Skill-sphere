@@ -60,7 +60,11 @@ export function getErrorMessage(error: unknown, fallback: string): string {
   if (code === '42501' && /row-level security|permission denied/i.test(text)) {
     return 'You do not have permission to complete this action.';
   }
-  if (/^(?:TypeError|SyntaxError|AbortError|FetchError):|schema cache|violates (?:row-level security|.+ constraint)|permission denied for (?:table|schema|function)|^invalid input syntax|^relation .+ does not exist/i.test(text)) {
+  if (
+    /^[A-Z0-9]{5}$/.test(String(code ?? '')) ||
+    /^[A-Z0-9]{5}(?::|\s|$)/.test(text) ||
+    /^(?:TypeError|SyntaxError|AbortError|FetchError):|schema cache|violates (?:row-level security|.+ constraint)|permission denied for (?:table|schema|function)|^invalid input syntax|^relation .+ does not exist|\b(?:postgrest|postgres(?:ql)?|supabase|sqlstate|pgrst\d+|stack trace)\b|\b(?:select|insert|update|delete|create|alter|drop)\b[\s\S]{0,100}\b(?:from|into|table|where|set)\b|\bat\s+[\w$.]+\s*\(/i.test(text)
+  ) {
     return fallback;
   }
   return text || fallback;

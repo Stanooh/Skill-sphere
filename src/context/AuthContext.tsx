@@ -17,7 +17,8 @@ import {
 } from "react";
 import type { PublicSignupRole, User } from "@/types";
 import { createClient } from "@/lib/supabase/client";
-import { reportNetworkError } from "@/lib/network";
+import { isNetworkError, reportNetworkError } from "@/lib/network";
+import { toast } from "@/lib/toast";
 import * as authService from "@/services/authService";
 
 interface AuthContextValue {
@@ -60,7 +61,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const current = await authService.getCurrentUser();
         if (active && request === check) setUser(current);
       } catch (error) {
-        if (active && request === check) reportNetworkError(error);
+        if (active && request === check) {
+          if (isNetworkError(error)) {
+            reportNetworkError(error);
+          } else {
+            console.error("[auth] Could not restore the current session:", error);
+            toast.error("We could not verify your session. Please sign in again.");
+          }
+        }
       } finally {
         if (active && request === check) setLoading(false);
       }
@@ -125,7 +133,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setUser(await authService.getCurrentUser());
     } catch (error) {
+      console.error("[auth] Could not refresh the current user:", error);
       reportNetworkError(error);
+      if (!isNetworkError(error)) {
+        toast.error("We could not refresh your account. Please try again.");
+      }
     }
   }, []);
 

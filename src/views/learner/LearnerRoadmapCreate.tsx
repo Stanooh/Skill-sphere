@@ -152,7 +152,11 @@ function LearnerRoadmapCreateContent({ userId, userName }: { userId: string; use
       await toggleRoadmapItemProgress({ roadmapId: generatedRoadmap.id, stageId: phaseId, itemId: milestoneId, itemType: 'milestone', completed: nextCompleted });
       setGeneratedRoadmap(updated);
       setExistingRoadmap(updated);
-    } catch (error) { setProgressError(error instanceof Error ? error.message : 'Could not save progress.'); }
+    } catch (error) {
+      const message = getErrorMessage(error, 'Could not save progress.');
+      setProgressError(message);
+      show(message, 'error');
+    }
     finally { setSavingProgress(false); }
   };
 

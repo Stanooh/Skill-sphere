@@ -61,12 +61,14 @@ export function LoginPage() {
 
       if (res.error) {
         if (res.needsEmailVerification) {
+          show('Please verify your email address before signing in.', 'warning');
           const nextPath = searchParams.get('next');
           const nextQuery = nextPath ? `&next=${encodeURIComponent(nextPath)}` : '';
           router.push(`/verify-email?email=${encodeURIComponent(emailVal.normalized)}${nextQuery}`);
           return;
         }
         setError(res.error);
+        show(res.error, 'error');
         return;
       }
 
@@ -95,7 +97,9 @@ export function LoginPage() {
         router.push(safeNextPath);
       }
     } catch (error) {
-      setError(getErrorMessage(error, 'Could not sign in. Please try again.'));
+      const message = getErrorMessage(error, 'Could not sign in. Please try again.');
+      setError(message);
+      show(message, 'error');
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
