@@ -38,9 +38,9 @@ import {
   getNotifications,
   getNotificationHref,
   markNotificationsRead,
-  markNotificationRead,
   subscribeToNotifications,
 } from "@/services/notificationService";
+import { useVisibleNotificationTracker } from "@/hooks/useVisibleNotificationTracker";
 import type { Notification } from "@/types";
 import { useState } from "react";
 
@@ -320,6 +320,8 @@ export function DashboardLayout({
   const { show } = useToast();
   const notifRef = useRef<HTMLDivElement>(null);
   const notificationLoadVersion = useRef(0);
+  const viewedNotificationIds = useRef(new Set<string>());
+  const viewedNotificationUserId = useRef<string | null>(null);
 
   const mobileOpen = mobileOpenPath === pathname;
   const notifOpen = notifOpenPath === pathname;
@@ -377,6 +379,21 @@ export function DashboardLayout({
   const visibleNotificationError =
     notificationOwnerId === userId ? notificationError : null;
   const unreadCount = visibleNotifications.filter((n) => !n.read).length;
+  const trackViewedNotification = useCallback(
+    (notificationId: string) => {
+      if (viewedNotificationUserId.current === userId && userId) {
+        viewedNotificationIds.current.add(notificationId);
+      }
+    },
+    [userId],
+  );
+  const {
+    listRef: notificationListRef,
+    notificationRef,
+  } = useVisibleNotificationTracker(
+    notifOpen && !showWorkspaceShell,
+    trackViewedNotification,
+  );
 
   useEffect(() => {
     if (!userId) return;
@@ -413,8 +430,65 @@ export function DashboardLayout({
     };
   }, [userId]);
 
-  // The workspace dashboard popover handles its own dismissal.
-  const closeNotif = useCallback(() => setNotifOpenPath(null), []);
+  const handleLogout = async () => {
+    setNotifOpenPath(null);
+    setMobileOpenPath(null);
+    viewedNotificationIds.current.clear();
+    viewedNotificationUserId.current = null;
+    try {
+      await logout();
+      router.push("/login");
+    } catch (error) {
+      show(
+        getErrorMessage(error, "Could not sign out. Please try again."),
+        "error",
+      );
+    }
+  };
+
+  const handleMarkNotificationsRead = useCallback(
+    async (notificationIds: string[]): Promise<boolean> => {
+      if (!user || notificationIds.length === 0) return true;
+      notificationLoadVersion.current += 1;
+      try {
+        const readIds = new Set(
+          await markNotificationsRead(user.id, notificationIds),
+        );
+        setNotificationOwnerId(user.id);
+        setNotifications((current) =>
+          current.filter((notification) => !readIds.has(notification.id)),
+        );
+        setNotificationError(null);
+        return true;
+      } catch (error: unknown) {
+        setNotificationOwnerId(user.id);
+        const message = getErrorMessage(
+          error,
+          "Could not update notifications. Open the inbox to retry.",
+        );
+        setNotificationError(message);
+        show(message, "error");
+        return false;
+      }
+    },
+    [show, user],
+  );
+
+  // The workspace popover and the regular dashboard menu share this close lifecycle.
+  const closeNotif = useCallback(
+    (markViewed = true) => {
+      const sessionUserId = viewedNotificationUserId.current;
+      const viewedIds = [...viewedNotificationIds.current];
+      viewedNotificationIds.current.clear();
+      viewedNotificationUserId.current = null;
+      setNotifOpenPath(null);
+
+      if (markViewed && user && sessionUserId === user.id && viewedIds.length > 0) {
+        void handleMarkNotificationsRead(viewedIds);
+      }
+    },
+    [handleMarkNotificationsRead, user],
+  );
 
   useEffect(() => {
     if (!notifOpen || showWorkspaceShell) return;
@@ -448,89 +522,19 @@ export function DashboardLayout({
     [closeNotif, setMobileOpen],
   );
 
-  const handleLogout = async () => {
-    setNotifOpenPath(null);
-    setMobileOpenPath(null);
-    try {
-      await logout();
-      router.push("/login");
-    } catch (error) {
-      show(
-        getErrorMessage(error, "Could not sign out. Please try again."),
-        "error",
-      );
-    }
-  };
-
-  const handleMarkNotificationsRead = async (
-    notificationIds: string[],
-  ): Promise<boolean> => {
-    if (!user || notificationIds.length === 0) return true;
-    notificationLoadVersion.current += 1;
-    try {
-      const readIds = new Set(
-        await markNotificationsRead(user.id, notificationIds),
-      );
-      setNotificationOwnerId(user.id);
-      setNotifications((current) =>
-        current.filter((notification) => !readIds.has(notification.id)),
-      );
-      setNotificationError(null);
-      return true;
-    } catch (error: unknown) {
-      setNotificationOwnerId(user.id);
-      setNotificationError(
-        getErrorMessage(
-          error,
-          "Could not update notifications. Open the inbox to retry.",
-        ),
-      );
-      return false;
-    }
-  };
-
   const handleNotificationOpenChange = (open: boolean) => {
-    if (open || !showWorkspaceShell) setMobileOpenPath(null);
-    setNotifOpenPath(open ? pathname : null);
     if (open) {
-      void handleMarkNotificationsRead(
-        visibleNotifications
-          .filter((notification) => !notification.read)
-          .map((notification) => notification.id),
-      );
+      if (!showWorkspaceShell) setMobileOpenPath(null);
+      viewedNotificationIds.current.clear();
+      viewedNotificationUserId.current = user?.id ?? null;
+      setNotifOpenPath(pathname);
+      return;
     }
-  };
-
-  const handleMarkAllRead = () => {
-    void handleMarkNotificationsRead(
-      visibleNotifications
-        .filter((notification) => !notification.read)
-        .map((notification) => notification.id),
-    );
+    closeNotif();
   };
 
   const handleOpenNotification = async (notification: Notification) => {
-    if (!notification.read && user) {
-      notificationLoadVersion.current += 1;
-      try {
-        await markNotificationRead(user.id, notification.id);
-        setNotificationOwnerId(user.id);
-        setNotifications((current) =>
-          current.filter((item) => item.id !== notification.id),
-        );
-        setNotificationError(null);
-      } catch (error) {
-        setNotificationOwnerId(user.id);
-        setNotificationError(
-          getErrorMessage(
-            error,
-            "Could not update this notification. Open the inbox to retry.",
-          ),
-        );
-        return;
-      }
-    }
-    closeNotif();
+    closeNotif(false);
     if (user) router.push(getNotificationHref(notification, user.role));
   };
 
@@ -574,7 +578,7 @@ export function DashboardLayout({
           rows: visibleNotifications,
           unreadCount,
           error: visibleNotificationError,
-          onMarkAllRead: handleMarkAllRead,
+          onViewed: trackViewedNotification,
           onSelect: handleOpenNotification,
         }}
       >
@@ -707,25 +711,16 @@ export function DashboardLayout({
                       Notifications
                     </p>
                     <div className="flex items-center gap-2">
-                      {unreadCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleMarkAllRead}
-                          className="text-xs font-medium text-ink-400 hover:text-ink whitespace-nowrap"
-                        >
-                          Mark all read
-                        </button>
-                      )}
                       <Link
                         href="/notifications"
-                        onClick={closeNotif}
+                        onClick={() => closeNotif()}
                         className="text-xs font-medium text-brand-800 hover:underline whitespace-nowrap"
                       >
                         View all
                       </Link>
                       <button
                         type="button"
-                        onClick={closeNotif}
+                        onClick={() => closeNotif()}
                         aria-label="Close notifications"
                         className="p-1 rounded-md text-ink-400 hover:text-ink hover:bg-ink-100 transition-colors"
                       >
@@ -733,7 +728,10 @@ export function DashboardLayout({
                       </button>
                     </div>
                   </div>
-                  <div className="max-h-[65dvh] sm:max-h-80 overflow-y-auto scrollbar-thin">
+                  <div
+                    ref={notificationListRef}
+                    className="max-h-[65dvh] sm:max-h-80 overflow-y-auto scrollbar-thin"
+                  >
                     {visibleNotificationError && (
                       <p
                         role="alert"
@@ -751,6 +749,8 @@ export function DashboardLayout({
                         <button
                           key={n.id}
                           type="button"
+                          ref={notificationRef}
+                          data-notification-id={n.id}
                           onClick={() => void handleOpenNotification(n)}
                           className={`w-full px-4 py-3 border-b border-ink-100 last:border-b-0 hover:bg-ink-100 text-left transition-colors ${
                             n.read ? "" : "bg-brand-500/10"

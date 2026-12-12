@@ -18,7 +18,6 @@ import {
   getNotificationHref,
   getNotificationTypeLabel,
   markNotificationsRead,
-  markNotificationRead,
   subscribeToNotifications,
 } from "@/services/notificationService";
 import type { Notification } from "@/types";
@@ -117,29 +116,7 @@ export function NotificationsPage() {
     }
   };
 
-  const handleOpenNotification = async (notification: Notification) => {
-    if (!notification.read) {
-      loadVersion.current += 1;
-      try {
-        await markNotificationRead(user.id, notification.id);
-        if (activeUserId.current !== user.id) return;
-        setNotificationOwnerId(user.id);
-        setNotifications((current) =>
-          current.filter((item) => item.id !== notification.id),
-        );
-        setError(null);
-      } catch (error) {
-        if (activeUserId.current === user.id) {
-          const message = getErrorMessage(
-            error,
-            "Could not update this notification. Please retry.",
-          );
-          setError(message);
-          show(message, "error");
-        }
-        return;
-      }
-    }
+  const handleOpenNotification = (notification: Notification) => {
     const href = getNotificationHref(notification, user.role);
     if (href !== "/notifications") {
       router.push(href);

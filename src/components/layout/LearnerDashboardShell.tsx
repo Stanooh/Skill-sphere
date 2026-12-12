@@ -6,6 +6,7 @@ import { ArrowRight, Bell, GraduationCap, LogOut, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { Avatar } from "@/components/ui/Avatar";
+import { useVisibleNotificationTracker } from "@/hooks/useVisibleNotificationTracker";
 import { cn } from "@/lib/utils";
 import type { Notification, User } from "@/types";
 
@@ -21,7 +22,7 @@ interface NotificationPanelProps {
   rows: Notification[];
   unreadCount: number;
   error: string | null;
-  onMarkAllRead: () => void;
+  onViewed: (notificationId: string) => void;
   onSelect: (notification: Notification) => Promise<void>;
 }
 
@@ -164,9 +165,14 @@ function LearnerNotifications({
   rows,
   unreadCount,
   error,
-  onMarkAllRead,
+  onViewed,
   onSelect,
 }: NotificationPanelProps) {
+  const { listRef, notificationRef } = useVisibleNotificationTracker(
+    open,
+    onViewed,
+  );
+
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger
@@ -209,7 +215,10 @@ function LearnerNotifications({
                 <X className="h-4 w-4" aria-hidden="true" />
               </Popover.Close>
             </div>
-            <div className="scrollbar-thin min-h-0 max-h-[55dvh] flex-1 overflow-y-auto overscroll-contain">
+            <div
+              ref={listRef}
+              className="scrollbar-thin min-h-0 max-h-[55dvh] flex-1 overflow-y-auto overscroll-contain"
+            >
               {error && (
                 <p
                   role="alert"
@@ -228,6 +237,8 @@ function LearnerNotifications({
                     <li key={notification.id}>
                       <button
                         type="button"
+                        ref={notificationRef}
+                        data-notification-id={notification.id}
                         onClick={() => void onSelect(notification)}
                         className={cn(
                           "grid w-full grid-cols-[0.5rem_minmax(0,1fr)] gap-2.5 px-4 py-3 text-left outline-none hover:bg-ink-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-800 motion-safe:transition-colors",
@@ -285,15 +296,6 @@ function LearnerNotifications({
               >
                 View all <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onMarkAllRead}
-                  className={`${controlClass} min-h-11 text-sm font-medium text-ink-400 hover:text-ink`}
-                >
-                  Mark all read
-                </button>
-              )}
             </div>
           </Popover.Popup>
         </Popover.Positioner>
