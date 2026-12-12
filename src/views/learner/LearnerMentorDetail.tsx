@@ -14,6 +14,7 @@ import { MentorRatingSection } from '@/components/mentors/MentorRatingSection';
 import { Input, Textarea, Select } from '@/components/ui/Input';
 import { Bookmark, Calendar, Award, Briefcase, GraduationCap, MessageSquare, Globe, Linkedin, Github } from 'lucide-react';
 import { MentorPublicCard } from '@/components/mentors/MentorPublicCard';
+import { MentorCoursesSection } from '@/components/courses/MentorCoursesSection';
 import {
   isMentorSaved,
   saveMentor,
@@ -377,6 +378,8 @@ export function LearnerMentorDetailPage({ publicView = false }: { publicView?: b
               </div>
             </div>
           )}
+
+          <MentorCoursesSection mentorId={mentor.user.id} mentorName={mentor.user.name} />
 
           <MentorRatingSection
             mentorId={mentor.user.id}

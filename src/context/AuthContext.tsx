@@ -34,6 +34,7 @@ interface AuthContextValue {
     role: PublicSignupRole,
     password: string,
     avatarFile?: File | null,
+    nextPath?: string | null,
   ) => Promise<authService.SupabaseAuthResult>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -110,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: PublicSignupRole,
       password: string,
       avatarFile?: File | null,
+      nextPath?: string | null,
     ) => {
       const res = await authService.register(
         name,
@@ -117,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role,
         password,
         avatarFile,
+        nextPath,
       );
       if (res.user) setUser(res.user);
       return res;

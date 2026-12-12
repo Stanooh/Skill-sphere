@@ -22,6 +22,7 @@ import {
 import type { PublicSignupRole } from "@/types";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { getErrorMessage } from "@/lib/network";
+import { getSafePostAuthPath } from "@/lib/authRedirect";
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -93,6 +94,7 @@ export function RegisterPage() {
         role,
         password,
         avatarFile,
+        searchParams.get("next"),
       );
 
       if (res.accountExists) {
@@ -117,9 +119,8 @@ export function RegisterPage() {
           `Account created. Welcome, ${res.user.name.split(" ")[0]}!`,
           "success",
         );
-        router.push(
-          res.user.role === "mentor" ? "/mentor/apply" : "/learner/profile",
-        );
+        const nextPath = getSafePostAuthPath(searchParams.get("next"), res.user.role);
+        router.push(nextPath ?? (res.user.role === "mentor" ? "/mentor/apply" : "/learner/profile"));
       } else {
         const message = "Could not create your account. Please try again.";
         setError(message);

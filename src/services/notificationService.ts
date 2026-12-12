@@ -196,6 +196,14 @@ export function getNotificationHref(
     case "workshop_published":
     case "workshop_registration":
       return role === "admin" ? "/admin/workshops" : `${base}/workshops`;
+    case "course_enquiry":
+      return role === "mentor" && entityId
+        ? `/mentor/courses?tab=enquiries&enquiryId=${encodeURIComponent(entityId)}`
+        : "/notifications";
+    case "course_enquiry_response":
+      return role === "learner" && entityId
+        ? `/learner/course-enquiries?enquiryId=${encodeURIComponent(entityId)}`
+        : "/notifications";
     case "recommendation_received":
       return role === "learner"
         ? "/learner/profile#recommendations"
@@ -236,6 +244,8 @@ const TYPE_LABELS: Record<string, string> = {
   workshop_update: "Workshop",
   workshop_published: "Workshop",
   workshop_registration: "Workshop",
+  course_enquiry: "Course Enquiry",
+  course_enquiry_response: "Course Enquiry",
   recommendation_received: "Recommendation",
   employer_contact: "Opportunity",
   contact_reply: "Inquiry Reply",

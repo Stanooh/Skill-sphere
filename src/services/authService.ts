@@ -119,6 +119,7 @@ export async function register(
   role: PublicSignupRole,
   password: string,
   avatarFile?: File | null,
+  nextPath?: string | null,
 ): Promise<SupabaseAuthResult> {
   const fallback = "Could not create your account. Please try again.";
   await requestJson<{ accepted: boolean }>(
@@ -144,6 +145,7 @@ export async function register(
     password,
     options: {
       data: { name, role },
+      emailRedirectTo: getEmailRedirectUrl(nextPath),
     },
   });
 

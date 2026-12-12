@@ -8,6 +8,10 @@ export type SessionStatus = 'pending' | 'accepted' | 'declined' | 'completed' | 
 export type WorkshopStatus = 'draft' | 'published' | 'completed' | 'cancelled';
 export type WorkshopFormat = 'online' | 'in_person';
 
+export type CoursePricingType = 'fixed' | 'hourly';
+export type CourseDeliveryMethod = 'online' | 'in_person' | 'hybrid';
+export type CourseEnquiryStatus = 'new' | 'responded' | 'closed';
+
 export type Availability = 'available' | 'limited' | 'unavailable';
 
 export interface User {
@@ -164,6 +168,38 @@ export interface Workshop {
   location?: string;
   learningObjectives?: string[];
   prerequisites?: string;
+}
+
+export interface MentorCourse {
+  id: string;
+  mentorId: string;
+  title: string;
+  description: string;
+  category: string;
+  skills: string[];
+  priceAmount: number;
+  currency: 'KES';
+  pricingType: CoursePricingType;
+  duration: string;
+  deliveryMethod: CourseDeliveryMethod;
+  coverImage?: string;
+  isPublished: boolean;
+  isAvailable: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CourseEnquiry {
+  id: string;
+  learnerId: string;
+  mentorId: string;
+  courseId: string | null;
+  courseTitle: string;
+  message?: string;
+  mentorResponse?: string;
+  status: CourseEnquiryStatus;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface RoadmapMilestone {

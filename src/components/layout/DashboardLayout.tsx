@@ -13,6 +13,7 @@ import {
   Compass,
   BarChart3,
   BookOpen,
+  BookOpenCheck,
   ClipboardList,
   Bell,
   LogOut,
@@ -74,6 +75,11 @@ const learnerLinks = {
     label: "Workshops",
     icon: <BookOpen className="w-[18px] h-[18px]" />,
   },
+  courseEnquiries: {
+    to: "/learner/course-enquiries",
+    label: "Course Enquiries",
+    icon: <BookOpenCheck className="w-[18px] h-[18px]" />,
+  },
   advisor: {
     to: "/learner/career-advisor",
     label: "Career Advisor",
@@ -110,6 +116,7 @@ const learnerNavGroups = [
       learnerLinks.roadmap,
       learnerLinks.progress,
       learnerLinks.workshops,
+      learnerLinks.courseEnquiries,
       learnerLinks.advisor,
       learnerLinks.generator,
     ],
@@ -151,6 +158,11 @@ const mentorLinks = {
     label: "My Workshops",
     icon: <BookOpen className="w-[18px] h-[18px]" />,
   },
+  courses: {
+    to: "/mentor/courses",
+    label: "My Courses & Pricing",
+    icon: <BookOpenCheck className="w-[18px] h-[18px]" />,
+  },
   recommendations: {
     to: "/mentor/student-recommendations",
     label: "Student Recommendations",
@@ -175,7 +187,7 @@ const mentorNavGroups = [
       mentorLinks.recommendations,
     ],
   },
-  { label: "Resources", items: [mentorLinks.workshops] },
+  { label: "Resources", items: [mentorLinks.courses, mentorLinks.workshops] },
 ];
 
 const adminLinks = {

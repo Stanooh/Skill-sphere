@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { validateEmailFormat } from '@/utils/passwordValidation';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { getErrorMessage } from '@/lib/network';
+import { getSafePostAuthPath } from '@/lib/authRedirect';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -80,20 +81,7 @@ export function LoginPage() {
             : res.user.role === 'mentor'
               ? '/mentor/apply'
               : '/admin/dashboard';
-        const nextPath = searchParams.get('next');
-        const isWorkshopDestination =
-          nextPath === '/workshops' ||
-          Boolean(nextPath?.startsWith('/workshops?')) ||
-          Boolean(nextPath?.startsWith('/workshops/'));
-        const isAllowedNextPath =
-          nextPath &&
-          nextPath.startsWith('/') &&
-          !nextPath.startsWith('//') &&
-          (isWorkshopDestination ||
-            (res.user.role === 'admin' && nextPath.startsWith('/admin')) ||
-            (res.user.role === 'mentor' && nextPath.startsWith('/mentor')) ||
-            (res.user.role === 'learner' && nextPath.startsWith('/learner')));
-        const safeNextPath = isAllowedNextPath ? nextPath : base;
+        const safeNextPath = getSafePostAuthPath(searchParams.get('next'), res.user.role) ?? base;
         router.push(safeNextPath);
       }
     } catch (error) {
