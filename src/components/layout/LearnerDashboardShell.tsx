@@ -4,7 +4,7 @@ import { Drawer } from "@base-ui/react/drawer";
 import { Popover } from "@base-ui/react/popover";
 import { ArrowRight, Bell, GraduationCap, LogOut, Menu, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, type ReactNode } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { useVisibleNotificationTracker } from "@/hooks/useVisibleNotificationTracker";
 import { cn } from "@/lib/utils";
@@ -168,13 +168,21 @@ function LearnerNotifications({
   onViewed,
   onSelect,
 }: NotificationPanelProps) {
-  const { listRef, notificationRef } = useVisibleNotificationTracker(
-    open,
-    onViewed,
+  const {
+    listRef,
+    notificationRef,
+    recordVisibleNotifications,
+  } = useVisibleNotificationTracker(open, onViewed);
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) recordVisibleNotifications();
+      onOpenChange(nextOpen);
+    },
+    [onOpenChange, recordVisibleNotifications],
   );
 
   return (
-    <Popover.Root open={open} onOpenChange={onOpenChange}>
+    <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Popover.Trigger
         type="button"
         aria-label={
@@ -291,7 +299,7 @@ function LearnerNotifications({
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 border-t border-ink-200 px-4">
               <Link
                 href="/notifications"
-                onClick={() => onOpenChange(false)}
+                onClick={() => handleOpenChange(false)}
                 className={`${controlClass} inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand-900 hover:text-ink`}
               >
                 View all <ArrowRight className="h-4 w-4" aria-hidden="true" />

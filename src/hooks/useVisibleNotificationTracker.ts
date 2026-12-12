@@ -18,6 +18,34 @@ export function useVisibleNotificationTracker(
     if (element) observerRef.current?.observe(element);
   }, []);
 
+  const recordVisibleNotifications = useCallback(() => {
+    const list = listRef.current;
+    if (!open || !list) return;
+
+    const bounds = list.getBoundingClientRect();
+    const visibleLeft = bounds.left + list.clientLeft;
+    const visibleTop = bounds.top + list.clientTop;
+    const visibleRight = visibleLeft + list.clientWidth;
+    const visibleBottom = visibleTop + list.clientHeight;
+
+    list.querySelectorAll<HTMLButtonElement>("[data-notification-id]").forEach((element) => {
+      const rect = element.getBoundingClientRect();
+      const width = Math.max(
+        0,
+        Math.min(rect.right, visibleRight) - Math.max(rect.left, visibleLeft),
+      );
+      const height = Math.max(
+        0,
+        Math.min(rect.bottom, visibleBottom) - Math.max(rect.top, visibleTop),
+      );
+      const area = rect.width * rect.height;
+      if (area > 0 && (width * height) / area >= 0.5) {
+        const notificationId = element.dataset.notificationId;
+        if (notificationId) onViewedRef.current(notificationId);
+      }
+    });
+  }, [open]);
+
   useEffect(() => {
     const list = listRef.current;
     if (!open || !list || typeof IntersectionObserver === "undefined") return;
@@ -43,5 +71,5 @@ export function useVisibleNotificationTracker(
     };
   }, [open]);
 
-  return { listRef, notificationRef };
+  return { listRef, notificationRef, recordVisibleNotifications };
 }

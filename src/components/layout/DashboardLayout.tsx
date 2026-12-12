@@ -322,6 +322,7 @@ export function DashboardLayout({
   const notificationLoadVersion = useRef(0);
   const viewedNotificationIds = useRef(new Set<string>());
   const viewedNotificationUserId = useRef<string | null>(null);
+  const notificationWasOpen = useRef(false);
 
   const mobileOpen = mobileOpenPath === pathname;
   const notifOpen = notifOpenPath === pathname;
@@ -390,6 +391,7 @@ export function DashboardLayout({
   const {
     listRef: notificationListRef,
     notificationRef,
+    recordVisibleNotifications,
   } = useVisibleNotificationTracker(
     notifOpen && !showWorkspaceShell,
     trackViewedNotification,
@@ -477,6 +479,7 @@ export function DashboardLayout({
   // The workspace popover and the regular dashboard menu share this close lifecycle.
   const closeNotif = useCallback(
     (markViewed = true) => {
+      if (markViewed) recordVisibleNotifications();
       const sessionUserId = viewedNotificationUserId.current;
       const viewedIds = [...viewedNotificationIds.current];
       viewedNotificationIds.current.clear();
@@ -487,8 +490,15 @@ export function DashboardLayout({
         void handleMarkNotificationsRead(viewedIds);
       }
     },
-    [handleMarkNotificationsRead, user],
+    [handleMarkNotificationsRead, recordVisibleNotifications, user],
   );
+
+  useEffect(() => {
+    if (notificationWasOpen.current && !notifOpen) {
+      closeNotif();
+    }
+    notificationWasOpen.current = notifOpen;
+  }, [closeNotif, notifOpen]);
 
   useEffect(() => {
     if (!notifOpen || showWorkspaceShell) return;
