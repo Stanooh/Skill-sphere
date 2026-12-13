@@ -1,7 +1,7 @@
 import type { CareerAdvisorMessage, LearningRoadmap } from '@/types';
 import { requestJson } from '@/lib/network';
 
-const CLIENT_TIMEOUT_MS = 60_000;
+const CLIENT_TIMEOUT_MS = 55_000;
 
 type DbRoadmapRow = {
   id: string;
@@ -78,13 +78,16 @@ function mapDbRoadmap(
 
 export async function askCareerAdvisor(
   message: string,
-  conversationId?: string
+  conversationId: string | undefined,
+  requestId: string,
+  signal?: AbortSignal
 ): Promise<{ conversationId: string; message: CareerAdvisorMessage }> {
   const fallback = 'Could not get a career response.';
   const data = await requestJson<Record<string, unknown>>('/api/ai/career-advisor', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message, conversationId }),
+    body: JSON.stringify({ message, conversationId, requestId }),
+    signal,
   }, fallback, CLIENT_TIMEOUT_MS);
 
   if (typeof data.content !== 'string' || typeof data.conversationId !== 'string') {
