@@ -193,6 +193,7 @@ export interface CourseEnquiry {
   id: string;
   learnerId: string;
   mentorId: string;
+  conversationId?: string;
   courseId: string | null;
   courseTitle: string;
   message?: string;
@@ -594,6 +595,8 @@ export interface Conversation {
   createdAt: string;
   updatedAt: string;
   otherUser?: ConversationParticipant;
+  courseEnquiryId?: string;
+  courseTitle?: string;
   lastMessage?: string;
   unreadCount?: number;
 }

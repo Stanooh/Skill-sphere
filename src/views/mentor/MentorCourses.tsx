@@ -372,7 +372,13 @@ export function MentorCoursesPage() {
                       >
                         <Send className="h-3.5 w-3.5" />{enquiry.status === 'responded' ? 'Update response' : 'Send response'}
                       </Button>
-                      <Link href={`/mentor/messages?mentorId=${encodeURIComponent(enquiry.learnerId)}`}>
+                      <Link
+                        href={
+                          enquiry.conversationId
+                            ? `/mentor/messages?conversationId=${encodeURIComponent(enquiry.conversationId)}`
+                            : `/mentor/messages?mentorId=${encodeURIComponent(enquiry.learnerId)}`
+                        }
+                      >
                         <Button size="sm" variant="secondary" className="gap-1">
                           <MessageSquareText className="h-3.5 w-3.5" />Open messages
                         </Button>

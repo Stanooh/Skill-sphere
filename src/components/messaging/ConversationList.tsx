@@ -50,7 +50,8 @@ export function ConversationList({
     const q = query.toLowerCase();
     const nameMatch = c.otherUser?.name.toLowerCase().includes(q);
     const lastMsgMatch = c.lastMessage?.toLowerCase().includes(q);
-    return Boolean(nameMatch || lastMsgMatch);
+    const courseMatch = c.courseTitle?.toLowerCase().includes(q);
+    return Boolean(nameMatch || lastMsgMatch || courseMatch);
   });
 
   return (
@@ -145,6 +146,12 @@ export function ConversationList({
                       {other?.role === 'mentor' ? 'Mentor' : 'Learner'}
                     </Badge>
                   </div>
+
+                  {conv.courseTitle && (
+                    <p className="mb-1 truncate text-[11px] font-medium text-brand-700">
+                      {conv.courseTitle}
+                    </p>
+                  )}
 
                   <p
                     className={`text-xs truncate ${

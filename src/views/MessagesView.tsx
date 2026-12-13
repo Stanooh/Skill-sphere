@@ -25,30 +25,52 @@ export function MessagesView() {
   const [selectedConv, setSelectedConv] = useState<Conversation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showMobileChat, setShowMobileChat] = useState(false);
+  const [mobileChatUserId, setMobileChatUserId] = useState<string | null>(null);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [conversationsUserId, setConversationsUserId] = useState<string | null>(null);
+  const showMobileChat = mobileChatUserId === user?.id;
 
   const mentorIdParam = searchParams.get('mentorId');
   const convIdParam = searchParams.get('conversationId');
 
-  const selectedConvIdRef = useRef<string | null>(null);
   const loadFailureReported = useRef(false);
+  const loadSequence = useRef(0);
 
   useEffect(() => {
-    selectedConvIdRef.current = selectedConv?.id ?? null;
-  }, [selectedConv]);
+    const media = window.matchMedia('(min-width: 768px)');
+    const updateViewport = () => setIsDesktop(media.matches);
+    updateViewport();
+    media.addEventListener('change', updateViewport);
+    return () => media.removeEventListener('change', updateViewport);
+  }, []);
 
-  const loadConversations = useCallback(async () => {
+  useEffect(() => {
+    loadSequence.current += 1;
+  }, [user?.id]);
+
+  const loadConversations = useCallback(async (showLoading = true) => {
     if (!user) return null;
+    const request = ++loadSequence.current;
+    const requestedUserId = user.id;
     setError(null);
-    setLoading(true);
+    if (showLoading) setLoading(true);
     try {
       const list = await getUserConversations(user.id);
+      if (request !== loadSequence.current) return null;
       setConversations(list);
+      setConversationsUserId(requestedUserId);
+      setSelectedConv((current) =>
+        current ? list.find((conversation) => conversation.id === current.id) ?? null : current,
+      );
       loadFailureReported.current = false;
       return list;
     } catch (err: unknown) {
+      if (request !== loadSequence.current) return null;
       console.error('[messaging] Could not load conversations:', err);
       const message = getErrorMessage(err, 'Could not load conversations. Please try again.');
+      setConversations([]);
+      setSelectedConv(null);
+      setConversationsUserId(requestedUserId);
       setError(message);
       if (!loadFailureReported.current) {
         show(message, 'error');
@@ -56,7 +78,7 @@ export function MessagesView() {
       }
       return null;
     } finally {
-      setLoading(false);
+      if (request === loadSequence.current && showLoading) setLoading(false);
     }
   }, [show, user]);
 
@@ -79,18 +101,19 @@ export function MessagesView() {
 
         if (existing) {
           setSelectedConv(existing);
-          setShowMobileChat(true);
+          setMobileChatUserId(user.id);
         } else {
           try {
             const created = await getOrCreateConversation(
               user.role === 'mentor' ? mentorIdParam : user.id,
-              user.role === 'mentor' ? user.id : mentorIdParam
+              user.role === 'mentor' ? user.id : mentorIdParam,
+              user.id,
             );
             if (created && active) {
               const reloaded = await loadConversations();
               const found = reloaded?.find((c) => c.id === created.id) ?? created;
               setSelectedConv(found);
-              setShowMobileChat(true);
+              setMobileChatUserId(user.id);
             }
           } catch (createErr) {
             console.error('[messaging] Error auto-initiating conversation with mentor', createErr);
@@ -101,16 +124,13 @@ export function MessagesView() {
         const found = list.find((c) => c.id === convIdParam);
         if (found && active) {
           setSelectedConv(found);
-          setShowMobileChat(true);
+          setMobileChatUserId(user.id);
         }
-      } else if (list.length > 0 && !selectedConvIdRef.current) {
-        // default select first on desktop
-        setSelectedConv(list[0]);
       }
     })();
 
     const unsubscribe = subscribeToUserConversations(user.id, () => {
-      void loadConversations();
+      void loadConversations(false);
     });
 
     return () => {
@@ -144,16 +164,24 @@ export function MessagesView() {
 
   const handleSelect = (conv: Conversation) => {
     setSelectedConv(conv);
-    setShowMobileChat(true);
+    setMobileChatUserId(user.id);
   };
 
   const handleBackToList = () => {
-    setShowMobileChat(false);
+    setMobileChatUserId(null);
   };
+
+  const visibleConversations =
+    conversationsUserId === user.id ? conversations : [];
+  const activeConversation =
+    conversationsUserId === user.id && selectedConv
+      ? visibleConversations.find((conversation) => conversation.id === selectedConv.id) ?? null
+      : null;
+  const showChat = Boolean(activeConversation && (showMobileChat || isDesktop));
 
   return (
     <DashboardLayout>
-      <div className="h-[calc(100vh-8.5rem)] min-h-[500px] card overflow-hidden border border-ink-200 p-0 flex">
+      <div className="flex h-[calc(100dvh-8rem)] min-h-[420px] overflow-hidden rounded-xl border border-ink-200 bg-ink-800 p-0 md:min-h-[500px]">
         {/* Left column: Conversation list */}
         <div
           className={`w-full md:w-80 lg:w-96 shrink-0 h-full ${
@@ -161,8 +189,8 @@ export function MessagesView() {
           }`}
         >
           <ConversationList
-            conversations={conversations}
-            selectedId={selectedConv?.id ?? null}
+            conversations={visibleConversations}
+            selectedId={activeConversation?.id ?? null}
             onSelect={handleSelect}
             loading={loading}
             error={error}
@@ -178,14 +206,17 @@ export function MessagesView() {
             showMobileChat ? 'block' : 'hidden md:block'
           }`}
         >
-          {selectedConv ? (
+          {showChat && activeConversation ? (
             <ChatView
-              key={selectedConv.id}
-              conversation={selectedConv}
+              key={activeConversation.id}
+              conversation={activeConversation}
               currentUserId={user.id}
               onBack={handleBackToList}
               onMessageSent={() => {
-                void loadConversations();
+                void loadConversations(false);
+              }}
+              onMessagesRead={() => {
+                void loadConversations(false);
               }}
             />
           ) : (

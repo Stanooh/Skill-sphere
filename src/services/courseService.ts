@@ -43,6 +43,7 @@ type DbCourseEnquiry = {
   id: string;
   learner_id: string;
   mentor_id: string;
+  conversation_id: string | null;
   course_id: string | null;
   course_title_snapshot: string;
   message: string | null;
@@ -93,6 +94,7 @@ function isDbCourseEnquiry(value: unknown): value is DbCourseEnquiry {
     && typeof value.id === 'string'
     && typeof value.learner_id === 'string'
     && typeof value.mentor_id === 'string'
+    && (typeof value.conversation_id === 'string' || value.conversation_id === null)
     && (typeof value.course_id === 'string' || value.course_id === null)
     && typeof value.course_title_snapshot === 'string'
     && (typeof value.message === 'string' || value.message === null)
@@ -119,7 +121,7 @@ const COURSE_FIELDS = [
 ].join(',');
 
 const ENQUIRY_FIELDS = [
-  'id', 'learner_id', 'mentor_id', 'course_id', 'course_title_snapshot', 'message',
+  'id', 'learner_id', 'mentor_id', 'conversation_id', 'course_id', 'course_title_snapshot', 'message',
   'mentor_response', 'status', 'created_at', 'updated_at',
 ].join(',');
 
@@ -149,6 +151,7 @@ function mapEnquiry(row: DbCourseEnquiry): CourseEnquiry {
     id: row.id,
     learnerId: row.learner_id,
     mentorId: row.mentor_id,
+    conversationId: row.conversation_id ?? undefined,
     courseId: row.course_id,
     courseTitle: row.course_title_snapshot,
     message: row.message ?? undefined,
@@ -331,7 +334,8 @@ export async function submitCourseEnquiry(
   const trimmedMessage = message.trim();
   if (trimmedMessage.length > 2000) throw new Error('Your message must be 2,000 characters or fewer.');
 
-  const { data, error } = await createClient()
+  const supabase = createClient();
+  const { data, error } = await supabase
     .from('course_enquiries')
     .insert({
       learner_id: learnerId,
@@ -339,7 +343,7 @@ export async function submitCourseEnquiry(
       course_id: courseId,
       message: trimmedMessage || null,
     })
-    .select(ENQUIRY_FIELDS)
+    .select('id')
     .single();
 
   if (error?.code === '23505') {
@@ -348,7 +352,17 @@ export async function submitCourseEnquiry(
   if (error || !data) {
     throw new Error(getErrorMessage(error, 'Could not send your course enquiry.'));
   }
-  return mapEnquiry(parseCourseEnquiry(data));
+
+  const { data: savedEnquiry, error: reloadError } = await supabase
+    .from('course_enquiries')
+    .select(ENQUIRY_FIELDS)
+    .eq('id', data.id)
+    .single();
+
+  if (reloadError || !savedEnquiry) {
+    throw new Error(getErrorMessage(reloadError, 'Your enquiry was sent, but its conversation could not be opened.'));
+  }
+  return mapEnquiry(parseCourseEnquiry(savedEnquiry));
 }
 
 export async function respondToCourseEnquiry(

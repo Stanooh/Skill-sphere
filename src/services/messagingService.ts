@@ -1,12 +1,13 @@
 import { createClient } from '@/lib/supabase/client';
 import { handleRealtimeStatus, reportNetworkError } from '@/lib/network';
-import type { Conversation, DirectMessage, ConversationParticipant } from '@/types';
+import type { Conversation, DirectMessage } from '@/types';
 
 interface DbProfile {
   id: string;
   full_name: string | null;
   email: string | null;
   role: string | null;
+  avatar_url?: string | null;
 }
 
 interface DbConversationWithParticipants {
@@ -29,6 +30,13 @@ interface DbMessage {
   created_at: string;
 }
 
+interface DbConversationCourseEnquiry {
+  id: string;
+  conversation_id: string | null;
+  course_title_snapshot: string;
+  created_at: string;
+}
+
 function mapMessage(row: DbMessage): DirectMessage {
   return {
     id: row.id,
@@ -40,28 +48,56 @@ function mapMessage(row: DbMessage): DirectMessage {
   };
 }
 
+function mapConversationRow(
+  row: DbConversationWithParticipants,
+  currentUserId: string,
+): Conversation {
+  const isLearner = row.learner_id === currentUserId;
+  const otherProfile = isLearner ? row.mentor : row.learner;
+  const otherId = isLearner ? row.mentor_id : row.learner_id;
+
+  return {
+    id: row.id,
+    learnerId: row.learner_id,
+    mentorId: row.mentor_id,
+    lastMessageAt: row.last_message_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    otherUser: {
+      id: otherId,
+      name: otherProfile?.full_name || otherProfile?.email?.split('@')[0] || 'User',
+      email: otherProfile?.email || '',
+      avatar: otherProfile?.avatar_url ?? undefined,
+      role: (otherProfile?.role as 'learner' | 'mentor' | 'admin') || (isLearner ? 'mentor' : 'learner'),
+    },
+  };
+}
+
+const CONVERSATION_FIELDS = `
+  id,
+  learner_id,
+  mentor_id,
+  last_message_at,
+  created_at,
+  updated_at,
+  learner:profiles!conversations_learner_id_fkey(id, full_name, email, role, avatar_url),
+  mentor:profiles!conversations_mentor_id_fkey(id, full_name, email, role, avatar_url)
+`;
+
 /**
  * Gets or creates a conversation between a learner and a mentor.
  */
 export async function getOrCreateConversation(
   learnerId: string,
-  mentorId: string
+  mentorId: string,
+  currentUserId = learnerId,
 ): Promise<Conversation | null> {
   const supabase = createClient();
 
   // Try finding existing conversation
   const { data: existing, error: findError } = await supabase
     .from('conversations')
-    .select(`
-      id,
-      learner_id,
-      mentor_id,
-      last_message_at,
-      created_at,
-      updated_at,
-      learner:profiles!conversations_learner_id_fkey(id, full_name, email, role),
-      mentor:profiles!conversations_mentor_id_fkey(id, full_name, email, role)
-    `)
+    .select(CONVERSATION_FIELDS)
     .eq('learner_id', learnerId)
     .eq('mentor_id', mentorId)
     .maybeSingle();
@@ -79,21 +115,7 @@ export async function getOrCreateConversation(
   }
 
   if (existing) {
-    const row = existing as unknown as DbConversationWithParticipants;
-    return {
-      id: row.id,
-      learnerId: row.learner_id,
-      mentorId: row.mentor_id,
-      lastMessageAt: row.last_message_at,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-      otherUser: {
-        id: row.mentor?.id || mentorId,
-        name: row.mentor?.full_name || row.mentor?.email?.split('@')[0] || 'Mentor',
-        email: row.mentor?.email || '',
-        role: (row.mentor?.role as 'mentor') || 'mentor',
-      },
-    };
+    return mapConversationRow(existing as unknown as DbConversationWithParticipants, currentUserId);
   }
 
   // Create new conversation
@@ -104,19 +126,27 @@ export async function getOrCreateConversation(
       mentor_id: mentorId,
       last_message_at: new Date().toISOString(),
     })
-    .select(`
-      id,
-      learner_id,
-      mentor_id,
-      last_message_at,
-      created_at,
-      updated_at,
-      learner:profiles!conversations_learner_id_fkey(id, full_name, email, role),
-      mentor:profiles!conversations_mentor_id_fkey(id, full_name, email, role)
-    `)
+    .select(CONVERSATION_FIELDS)
     .single();
 
   if (createError) {
+    if (createError.code === '23505') {
+      const { data: concurrent, error: concurrentError } = await supabase
+        .from('conversations')
+        .select(CONVERSATION_FIELDS)
+        .eq('learner_id', learnerId)
+        .eq('mentor_id', mentorId)
+        .maybeSingle();
+
+      if (concurrentError) throw concurrentError;
+      if (concurrent) {
+        return mapConversationRow(
+          concurrent as unknown as DbConversationWithParticipants,
+          currentUserId,
+        );
+      }
+    }
+
     console.error('[messaging] Conversation creation failed:', {
       message: createError.message,
       code: createError.code,
@@ -128,21 +158,10 @@ export async function getOrCreateConversation(
     throw createError;
   }
 
-  const row = created as unknown as DbConversationWithParticipants;
-  return {
-    id: row.id,
-    learnerId: row.learner_id,
-    mentorId: row.mentor_id,
-    lastMessageAt: row.last_message_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    otherUser: {
-      id: row.mentor?.id || mentorId,
-      name: row.mentor?.full_name || row.mentor?.email?.split('@')[0] || 'Mentor',
-      email: row.mentor?.email || '',
-      role: (row.mentor?.role as 'mentor') || 'mentor',
-    },
-  };
+  return mapConversationRow(
+    created as unknown as DbConversationWithParticipants,
+    currentUserId,
+  );
 }
 
 /**
@@ -154,16 +173,7 @@ export async function getUserConversations(userId: string): Promise<Conversation
   // Fetch conversations where user is learner or mentor with embedded participant profiles
   const { data: convData, error: convError } = await supabase
     .from('conversations')
-    .select(`
-      id,
-      learner_id,
-      mentor_id,
-      last_message_at,
-      created_at,
-      updated_at,
-      learner:profiles!conversations_learner_id_fkey(id, full_name, email, role),
-      mentor:profiles!conversations_mentor_id_fkey(id, full_name, email, role)
-    `)
+    .select(CONVERSATION_FIELDS)
     .or(`learner_id.eq.${userId},mentor_id.eq.${userId}`)
     .order('last_message_at', { ascending: false });
 
@@ -183,22 +193,31 @@ export async function getUserConversations(userId: string): Promise<Conversation
   const rows = convData as unknown as DbConversationWithParticipants[];
   if (rows.length === 0) return [];
 
+  const { data: enquiryData, error: enquiryError } = await supabase
+    .from('course_enquiries')
+    .select('id, conversation_id, course_title_snapshot, created_at')
+    .in('conversation_id', rows.map((row) => row.id))
+    .order('created_at', { ascending: false });
+
+  if (enquiryError) {
+    console.error('[messaging] Course context query failed:', enquiryError);
+    throw enquiryError;
+  }
+
+  const latestEnquiryByConversation = new Map<string, DbConversationCourseEnquiry>();
+  for (const enquiry of (enquiryData ?? []) as DbConversationCourseEnquiry[]) {
+    if (enquiry.conversation_id && !latestEnquiryByConversation.has(enquiry.conversation_id)) {
+      latestEnquiryByConversation.set(enquiry.conversation_id, enquiry);
+    }
+  }
+
   // Fetch latest message and unread count for each conversation
   const conversations: Conversation[] = await Promise.all(
     rows.map(async (row) => {
-      const isLearner = row.learner_id === userId;
-      const otherDbProfile = isLearner ? row.mentor : row.learner;
-      const otherId = isLearner ? row.mentor_id : row.learner_id;
-
-      const otherUser: ConversationParticipant = {
-        id: otherId,
-        name: otherDbProfile?.full_name || otherDbProfile?.email?.split('@')[0] || 'User',
-        email: otherDbProfile?.email || '',
-        role: (otherDbProfile?.role as 'learner' | 'mentor' | 'admin') || (isLearner ? 'mentor' : 'learner'),
-      };
+      const conversation = mapConversationRow(row, userId);
 
       // Get last message
-      const { data: lastMsg } = await supabase
+      const { data: lastMsg, error: lastMessageError } = await supabase
         .from('messages')
         .select('content, created_at')
         .eq('conversation_id', row.id)
@@ -206,14 +225,19 @@ export async function getUserConversations(userId: string): Promise<Conversation
         .limit(1)
         .maybeSingle();
 
+      if (lastMessageError) throw lastMessageError;
+
       // Get unread count (messages sent by other user where read_at is null)
-      const { count: unreadCount } = await supabase
+      const { count: unreadCount, error: unreadError } = await supabase
         .from('messages')
         .select('*', { count: 'exact', head: true })
         .eq('conversation_id', row.id)
         .neq('sender_id', userId)
         .is('read_at', null);
 
+      if (unreadError) throw unreadError;
+
+      const courseEnquiry = latestEnquiryByConversation.get(row.id);
       return {
         id: row.id,
         learnerId: row.learner_id,
@@ -221,7 +245,9 @@ export async function getUserConversations(userId: string): Promise<Conversation
         lastMessageAt: row.last_message_at,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
-        otherUser,
+        otherUser: conversation.otherUser,
+        courseEnquiryId: courseEnquiry?.id,
+        courseTitle: courseEnquiry?.course_title_snapshot,
         lastMessage: lastMsg?.content,
         unreadCount: unreadCount ?? 0,
       };
@@ -320,6 +346,7 @@ export async function markConversationRead(
       details: error.details,
       hint: error.hint,
     });
+    throw error;
   }
 }
 
@@ -328,7 +355,7 @@ export async function markConversationRead(
  */
 export function subscribeToConversation(
   conversationId: string,
-  onNewMessage: (msg: DirectMessage) => void
+  onMessageChange: (msg: DirectMessage, eventType: 'INSERT' | 'UPDATE') => void
 ): () => void {
   const supabase = createClient();
 
@@ -344,7 +371,21 @@ export function subscribeToConversation(
       },
       (payload) => {
         if (payload.new) {
-          onNewMessage(mapMessage(payload.new as DbMessage));
+          onMessageChange(mapMessage(payload.new as DbMessage), 'INSERT');
+        }
+      }
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'messages',
+        filter: `conversation_id=eq.${conversationId}`,
+      },
+      (payload) => {
+        if (payload.new) {
+          onMessageChange(mapMessage(payload.new as DbMessage), 'UPDATE');
         }
       }
     )

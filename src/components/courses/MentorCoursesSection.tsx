@@ -97,9 +97,13 @@ export function MentorCoursesSection({ mentorId, mentorName }: { mentorId: strin
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await submitCourseEnquiry(mentorId, selectedCourse.id, message);
+      const enquiry = await submitCourseEnquiry(mentorId, selectedCourse.id, message);
       show('Your enquiry was sent. The mentor has been notified.', 'success');
-      closeEnquiry();
+      if (enquiry.conversationId) {
+        router.push(`/learner/messages?conversationId=${encodeURIComponent(enquiry.conversationId)}`);
+      } else {
+        closeEnquiry();
+      }
     } catch (error) {
       show(error instanceof Error ? error.message : 'Could not send your course enquiry.', 'error');
     } finally {

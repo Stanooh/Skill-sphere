@@ -118,7 +118,13 @@ export function LearnerCourseEnquiriesPage() {
                   <Link href={`/mentors/${encodeURIComponent(enquiry.mentorId)}`}>
                     <Button size="sm" variant="secondary">View mentor profile</Button>
                   </Link>
-                  <Link href={`/learner/messages?mentorId=${encodeURIComponent(enquiry.mentorId)}`}>
+                  <Link
+                    href={
+                      enquiry.conversationId
+                        ? `/learner/messages?conversationId=${encodeURIComponent(enquiry.conversationId)}`
+                        : `/learner/messages?mentorId=${encodeURIComponent(enquiry.mentorId)}`
+                    }
+                  >
                     <Button size="sm" variant="secondary" className="gap-1">
                       <MessageSquareText className="h-3.5 w-3.5" />Message mentor
                     </Button>
