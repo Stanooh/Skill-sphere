@@ -2,6 +2,8 @@ import { createClient } from '@/lib/supabase/client';
 import { getErrorMessage } from '@/lib/network';
 import type {
   CourseDeliveryMethod,
+  CourseEnrollment,
+  CourseEnrollmentStatus,
   CourseEnquiry,
   CourseEnquiryStatus,
   CoursePricingType,
@@ -53,6 +55,29 @@ type DbCourseEnquiry = {
   updated_at: string;
 };
 
+type DbCourseEnrollment = {
+  id: string;
+  learner_id: string | null;
+  mentor_id: string | null;
+  course_id: string | null;
+  source_enquiry_id: string | null;
+  conversation_id: string | null;
+  learner_name_snapshot: string;
+  mentor_name_snapshot: string;
+  course_title_snapshot: string;
+  course_description_snapshot: string;
+  course_category_snapshot: string;
+  course_skills_snapshot: string[];
+  course_duration_snapshot: string;
+  course_delivery_method_snapshot: CourseDeliveryMethod;
+  course_price_amount_snapshot: number | string;
+  course_pricing_type_snapshot: CoursePricingType;
+  course_currency_snapshot: 'KES';
+  status: CourseEnrollmentStatus;
+  enrolled_at: string;
+  ended_at: string | null;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -99,7 +124,7 @@ function isDbCourseEnquiry(value: unknown): value is DbCourseEnquiry {
     && typeof value.course_title_snapshot === 'string'
     && (typeof value.message === 'string' || value.message === null)
     && (typeof value.mentor_response === 'string' || value.mentor_response === null)
-    && (value.status === 'new' || value.status === 'responded' || value.status === 'closed')
+    && (value.status === 'new' || value.status === 'responded' || value.status === 'closed' || value.status === 'accepted')
     && typeof value.created_at === 'string'
     && typeof value.updated_at === 'string';
 }
@@ -114,6 +139,49 @@ function parseCourseEnquiries(value: unknown): DbCourseEnquiry[] {
   return value.map(parseCourseEnquiry);
 }
 
+function isDbCourseEnrollment(value: unknown): value is DbCourseEnrollment {
+  return isRecord(value)
+    && typeof value.id === 'string'
+    && (typeof value.learner_id === 'string' || value.learner_id === null)
+    && (typeof value.mentor_id === 'string' || value.mentor_id === null)
+    && (typeof value.course_id === 'string' || value.course_id === null)
+    && (typeof value.source_enquiry_id === 'string' || value.source_enquiry_id === null)
+    && (typeof value.conversation_id === 'string' || value.conversation_id === null)
+    && typeof value.learner_name_snapshot === 'string'
+    && typeof value.mentor_name_snapshot === 'string'
+    && typeof value.course_title_snapshot === 'string'
+    && typeof value.course_description_snapshot === 'string'
+    && typeof value.course_category_snapshot === 'string'
+    && Array.isArray(value.course_skills_snapshot)
+    && value.course_skills_snapshot.every((skill: unknown) => typeof skill === 'string')
+    && typeof value.course_duration_snapshot === 'string'
+    && (value.course_delivery_method_snapshot === 'online'
+      || value.course_delivery_method_snapshot === 'in_person'
+      || value.course_delivery_method_snapshot === 'hybrid')
+    && (typeof value.course_price_amount_snapshot === 'number'
+      || typeof value.course_price_amount_snapshot === 'string')
+    && Number.isFinite(Number(value.course_price_amount_snapshot))
+    && (value.course_pricing_type_snapshot === 'fixed' || value.course_pricing_type_snapshot === 'hourly')
+    && value.course_currency_snapshot === 'KES'
+    && (value.status === 'active' || value.status === 'completed' || value.status === 'cancelled')
+    && typeof value.enrolled_at === 'string'
+    && (typeof value.ended_at === 'string' || value.ended_at === null);
+}
+
+function parseCourseEnrollment(value: unknown): DbCourseEnrollment {
+  if (!isDbCourseEnrollment(value)) {
+    throw new Error('Could not read the course enrolment. Refresh and try again.');
+  }
+  return value;
+}
+
+function parseCourseEnrollments(value: unknown): DbCourseEnrollment[] {
+  if (!Array.isArray(value)) {
+    throw new Error('Could not read the course enrolments. Refresh and try again.');
+  }
+  return value.map(parseCourseEnrollment);
+}
+
 const COURSE_FIELDS = [
   'id', 'mentor_id', 'title', 'description', 'category', 'skills', 'price_amount',
   'currency', 'pricing_type', 'duration', 'delivery_method', 'cover_image',
@@ -123,6 +191,14 @@ const COURSE_FIELDS = [
 const ENQUIRY_FIELDS = [
   'id', 'learner_id', 'mentor_id', 'conversation_id', 'course_id', 'course_title_snapshot', 'message',
   'mentor_response', 'status', 'created_at', 'updated_at',
+].join(',');
+
+const ENROLLMENT_FIELDS = [
+  'id', 'learner_id', 'mentor_id', 'course_id', 'source_enquiry_id', 'conversation_id',
+  'learner_name_snapshot', 'mentor_name_snapshot', 'course_title_snapshot',
+  'course_description_snapshot', 'course_category_snapshot', 'course_skills_snapshot',
+  'course_duration_snapshot', 'course_delivery_method_snapshot', 'course_price_amount_snapshot',
+  'course_pricing_type_snapshot', 'course_currency_snapshot', 'status', 'enrolled_at', 'ended_at',
 ].join(',');
 
 function mapCourse(row: DbMentorCourse): MentorCourse {
@@ -159,6 +235,31 @@ function mapEnquiry(row: DbCourseEnquiry): CourseEnquiry {
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function mapEnrollment(row: DbCourseEnrollment): CourseEnrollment {
+  return {
+    id: row.id,
+    learnerId: row.learner_id,
+    mentorId: row.mentor_id,
+    courseId: row.course_id,
+    sourceEnquiryId: row.source_enquiry_id,
+    conversationId: row.conversation_id,
+    learnerName: row.learner_name_snapshot,
+    mentorName: row.mentor_name_snapshot,
+    courseTitle: row.course_title_snapshot,
+    courseDescription: row.course_description_snapshot,
+    courseCategory: row.course_category_snapshot,
+    courseSkills: row.course_skills_snapshot,
+    courseDuration: row.course_duration_snapshot,
+    courseDeliveryMethod: row.course_delivery_method_snapshot,
+    coursePriceAmount: Number(row.course_price_amount_snapshot),
+    coursePricingType: row.course_pricing_type_snapshot,
+    courseCurrency: row.course_currency_snapshot,
+    status: row.status,
+    enrolledAt: row.enrolled_at,
+    endedAt: row.ended_at,
   };
 }
 
@@ -325,6 +426,30 @@ export async function getLearnerCourseEnquiries(learnerId: string): Promise<Cour
   return parseCourseEnquiries(data ?? []).map(mapEnquiry);
 }
 
+export async function getMentorCourseEnrollments(mentorId: string): Promise<CourseEnrollment[]> {
+  await requireCurrentUser(mentorId);
+  const { data, error } = await createClient()
+    .from('course_enrollments')
+    .select(ENROLLMENT_FIELDS)
+    .eq('mentor_id', mentorId)
+    .order('enrolled_at', { ascending: false });
+
+  if (error) throw new Error(getErrorMessage(error, 'Could not load your course enrolments.'));
+  return parseCourseEnrollments(data ?? []).map(mapEnrollment);
+}
+
+export async function getLearnerCourseEnrollments(learnerId: string): Promise<CourseEnrollment[]> {
+  await requireCurrentUser(learnerId);
+  const { data, error } = await createClient()
+    .from('course_enrollments')
+    .select(ENROLLMENT_FIELDS)
+    .eq('learner_id', learnerId)
+    .order('enrolled_at', { ascending: false });
+
+  if (error) throw new Error(getErrorMessage(error, 'Could not load your course enrolments.'));
+  return parseCourseEnrollments(data ?? []).map(mapEnrollment);
+}
+
 export async function submitCourseEnquiry(
   mentorId: string,
   courseId: string,
@@ -385,6 +510,24 @@ export async function respondToCourseEnquiry(
     .maybeSingle();
 
   if (error || !data) throw new Error(getErrorMessage(error, 'Could not send your response.'));
+}
+
+export async function acceptCourseEnquiry(
+  mentorId: string,
+  enquiryId: string,
+): Promise<string> {
+  await requireCurrentUser(mentorId);
+  const { data, error } = await createClient().rpc('accept_course_enquiry', {
+    p_enquiry_id: enquiryId,
+  });
+
+  if (error?.code === '23505') {
+    throw new Error('This learner already has an active enrolment in the course.');
+  }
+  if (error || typeof data !== 'string') {
+    throw new Error(getErrorMessage(error, 'Could not accept this course enquiry.'));
+  }
+  return data;
 }
 
 export async function closeCourseEnquiry(mentorId: string, enquiryId: string): Promise<void> {

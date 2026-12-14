@@ -10,7 +10,8 @@ export type WorkshopFormat = 'online' | 'in_person';
 
 export type CoursePricingType = 'fixed' | 'hourly';
 export type CourseDeliveryMethod = 'online' | 'in_person' | 'hybrid';
-export type CourseEnquiryStatus = 'new' | 'responded' | 'closed';
+export type CourseEnquiryStatus = 'new' | 'responded' | 'closed' | 'accepted';
+export type CourseEnrollmentStatus = 'active' | 'completed' | 'cancelled';
 
 export type Availability = 'available' | 'limited' | 'unavailable';
 
@@ -201,6 +202,29 @@ export interface CourseEnquiry {
   status: CourseEnquiryStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CourseEnrollment {
+  id: string;
+  learnerId: string | null;
+  mentorId: string | null;
+  courseId: string | null;
+  sourceEnquiryId: string | null;
+  conversationId: string | null;
+  learnerName: string;
+  mentorName: string;
+  courseTitle: string;
+  courseDescription: string;
+  courseCategory: string;
+  courseSkills: string[];
+  courseDuration: string;
+  courseDeliveryMethod: CourseDeliveryMethod;
+  coursePriceAmount: number;
+  coursePricingType: CoursePricingType;
+  courseCurrency: 'KES';
+  status: CourseEnrollmentStatus;
+  enrolledAt: string;
+  endedAt: string | null;
 }
 
 export interface RoadmapMilestone {

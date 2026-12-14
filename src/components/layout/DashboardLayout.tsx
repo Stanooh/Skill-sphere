@@ -77,7 +77,7 @@ const learnerLinks = {
   },
   courseEnquiries: {
     to: "/learner/course-enquiries",
-    label: "Course Enquiries",
+    label: "My Courses & Enquiries",
     icon: <BookOpenCheck className="w-[18px] h-[18px]" />,
   },
   advisor: {

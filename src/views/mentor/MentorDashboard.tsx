@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
+  BookOpenCheck,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
@@ -34,8 +35,10 @@ import {
 import { fetchRecommendationsForMentor } from "@/services/recommendationService";
 import { getSessionsForMentor } from "@/services/sessionService";
 import { getMentorWorkshops } from "@/services/workshopService";
+import { getMentorCourseEnrollments } from "@/services/courseService";
 import type {
   Availability,
+  CourseEnrollment,
   MentorProfile,
   MentorRatingSummary,
   MentorReview,
@@ -98,6 +101,7 @@ export function MentorDashboard() {
     useState<MentorRatingSummary | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
+  const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
   const [state, setState] = useState<DashboardState>("loading");
   const [recommendationsState, setRecommendationsState] =
     useState<RecommendationsState>({ status: "loading" });
@@ -114,6 +118,7 @@ export function MentorDashboard() {
       getMentorRatingSummary(user.id),
       getSessionsForMentor(user.id),
       getMentorWorkshops(user.id),
+      getMentorCourseEnrollments(user.id),
     ])
       .then(
         ([
@@ -122,6 +127,7 @@ export function MentorDashboard() {
           summaryData,
           sessionsData,
           workshopsData,
+          courseEnrollmentsData,
         ]) => {
           if (!active) return;
           setProfile(profileData);
@@ -129,6 +135,7 @@ export function MentorDashboard() {
           setRatingSummary(summaryData);
           setSessions(sessionsData);
           setWorkshops(workshopsData);
+          setCourseEnrollments(courseEnrollmentsData);
           setSnapshotTime(Date.now());
           setState("ready");
         },
@@ -640,6 +647,83 @@ export function MentorDashboard() {
           </nav>
         </section>
       </div>
+
+      <section
+        className="card mt-6 overflow-hidden"
+        aria-labelledby="course-enrollments-heading"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 px-5 py-4">
+          <div>
+            <h2 id="course-enrollments-heading" className="text-lg font-bold text-ink">
+              Course enrolments
+            </h2>
+            <p className="mt-0.5 text-sm text-ink-500">
+              Learners officially enrolled in your courses
+            </p>
+          </div>
+          <Link
+            href="/mentor/courses?tab=enrollments"
+            className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800"
+          >
+            View enrolments <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+        {courseEnrollments.length === 0 ? (
+          <EmptyState
+            icon={<BookOpenCheck className="h-6 w-6" />}
+            title="No enrolled course learners yet"
+            description="When you accept an eligible course enquiry, the learner will appear here."
+            className="!py-8"
+          />
+        ) : (
+          <ul className="divide-y divide-ink-100">
+            {courseEnrollments.slice(0, 4).map((enrollment) => (
+              <li
+                key={enrollment.id}
+                className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-semibold text-ink">
+                    {enrollment.learnerName}
+                  </p>
+                  <p className="mt-0.5 break-words text-xs text-ink-500">
+                    {enrollment.courseTitle} · Enrolled{" "}
+                    {new Date(enrollment.enrolledAt).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                </div>
+                <Badge
+                  variant={
+                    enrollment.status === "active"
+                      ? "green"
+                      : enrollment.status === "completed"
+                        ? "brand"
+                        : "gray"
+                  }
+                >
+                  {enrollment.status === "active"
+                    ? "Active"
+                    : enrollment.status === "completed"
+                      ? "Completed"
+                      : "Cancelled"}
+                </Badge>
+                {enrollment.conversationId && (
+                  <Link
+                    href={`/mentor/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}
+                    className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-800"
+                  >
+                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                    Conversation
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section
         className="card mt-6 p-5"

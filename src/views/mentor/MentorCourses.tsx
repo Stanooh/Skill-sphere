@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowUpRight,
   BookOpen,
+  BookOpenCheck,
   CheckCircle2,
   Clock3,
   EyeOff,
@@ -24,17 +25,19 @@ import { MentorCourseForm } from '@/components/courses/MentorCourseForm';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import {
+  acceptCourseEnquiry,
   closeCourseEnquiry,
   deleteMentorCourse,
+  getMentorCourseEnrollments,
   getMentorCourseEnquiries,
   getMentorCourses,
   respondToCourseEnquiry,
   setMentorCourseAvailable,
   setMentorCoursePublished,
 } from '@/services/courseService';
-import type { CourseEnquiry, MentorCourse } from '@/types';
+import type { CourseEnrollment, CourseEnquiry, MentorCourse } from '@/types';
 
-type CoursesTab = 'courses' | 'enquiries';
+type CoursesTab = 'courses' | 'enquiries' | 'enrollments';
 
 const coursePricing = new Intl.NumberFormat('en-KE', {
   minimumFractionDigits: 0,
@@ -54,7 +57,14 @@ function deliveryLabel(method: MentorCourse['deliveryMethod']): string {
 function enquiryStatus(enquiry: CourseEnquiry): { label: string; variant: 'amber' | 'green' | 'gray' } {
   if (enquiry.status === 'responded') return { label: 'Responded', variant: 'green' };
   if (enquiry.status === 'closed') return { label: 'Closed', variant: 'gray' };
+  if (enquiry.status === 'accepted') return { label: 'Accepted enrolment', variant: 'green' };
   return { label: 'New', variant: 'amber' };
+}
+
+function enrollmentStatus(enrollment: CourseEnrollment): { label: string; variant: 'brand' | 'green' | 'gray' } {
+  if (enrollment.status === 'completed') return { label: 'Completed', variant: 'brand' };
+  if (enrollment.status === 'cancelled') return { label: 'Cancelled', variant: 'gray' };
+  return { label: 'Active', variant: 'green' };
 }
 
 export function MentorCoursesPage() {
@@ -63,9 +73,14 @@ export function MentorCoursesPage() {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab: CoursesTab = searchParams.get('tab') === 'enquiries' ? 'enquiries' : 'courses';
+  const activeTab: CoursesTab = searchParams.get('tab') === 'enquiries'
+    ? 'enquiries'
+    : searchParams.get('tab') === 'enrollments'
+      ? 'enrollments'
+      : 'courses';
   const [courses, setCourses] = useState<MentorCourse[]>([]);
   const [enquiries, setEnquiries] = useState<CourseEnquiry[]>([]);
+  const [enrollments, setEnrollments] = useState<CourseEnrollment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -78,12 +93,14 @@ export function MentorCoursesPage() {
     setLoading(true);
     setLoadError(false);
     try {
-      const [nextCourses, nextEnquiries] = await Promise.all([
+      const [nextCourses, nextEnquiries, nextEnrollments] = await Promise.all([
         getMentorCourses(user.id),
         getMentorCourseEnquiries(user.id),
+        getMentorCourseEnrollments(user.id),
       ]);
       setCourses(nextCourses);
       setEnquiries(nextEnquiries);
+      setEnrollments(nextEnrollments);
       setResponseDrafts((current) => {
         const drafts = { ...current };
         for (const enquiry of nextEnquiries) {
@@ -114,7 +131,7 @@ export function MentorCoursesPage() {
 
   const selectTab = (tab: CoursesTab) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (tab === 'enquiries') params.set('tab', 'enquiries');
+    if (tab !== 'courses') params.set('tab', tab);
     else params.delete('tab');
     router.replace(params.toString() ? `${pathname}?${params.toString()}` : pathname, { scroll: false });
   };
@@ -188,6 +205,19 @@ export function MentorCoursesPage() {
     }
   };
 
+  const handleAcceptEnquiry = async (enquiry: CourseEnquiry) => {
+    setBusyId(enquiry.id);
+    try {
+      await acceptCourseEnquiry(user.id, enquiry.id);
+      show('Learner officially enrolled in your course.', 'success');
+      await loadData();
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Could not accept this course enquiry.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleCloseEnquiry = async (enquiry: CourseEnquiry) => {
     setBusyId(enquiry.id);
     try {
@@ -204,8 +234,8 @@ export function MentorCoursesPage() {
   return (
     <DashboardLayout>
       <PageHeader
-        title="My Courses & Pricing"
-        description="Manage your course offerings, set KES pricing, and respond to learner enquiries."
+        title="My Courses & Learners"
+        description="Manage your course offerings, respond to enquiries, and support officially enrolled learners."
         action={
           activeTab === 'courses' ? (
             <Button onClick={openCreate} className="gap-2">
@@ -235,6 +265,15 @@ export function MentorCoursesPage() {
             className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${activeTab === 'enquiries' ? 'bg-brand-900 text-white' : 'text-ink-400 hover:text-ink'}`}
           >
             Enquiries ({enquiries.filter((enquiry) => enquiry.status === 'new').length} new)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'enrollments'}
+            onClick={() => selectTab('enrollments')}
+            className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${activeTab === 'enrollments' ? 'bg-brand-900 text-white' : 'text-ink-400 hover:text-ink'}`}
+          >
+            Enrolled learners ({enrollments.length})
           </button>
         </div>
         <Link href={`/mentors/${user.id}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand hover:text-brand-700">
@@ -318,6 +357,51 @@ export function MentorCoursesPage() {
             ))}
           </div>
         )
+      ) : activeTab === 'enrollments' ? (
+        enrollments.length === 0 ? (
+          <div className="card">
+            <EmptyState
+              icon={<BookOpenCheck className="h-6 w-6" />}
+              title="No learners enrolled yet"
+              description="Accept an eligible course enquiry to create an official enrolment and see the learner here."
+            />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {enrollments.map((enrollment) => {
+              const status = enrollmentStatus(enrollment);
+              return (
+                <article key={enrollment.id} id={`enrollment-${enrollment.id}`} className="card space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-ink-300">Enrolled learner</p>
+                      <h2 className="mt-1 text-lg font-semibold text-ink">{enrollment.learnerName}</h2>
+                      <p className="mt-1 text-sm text-ink-400">{enrollment.courseTitle}</p>
+                    </div>
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </div>
+                  <div className="grid gap-3 rounded-xl bg-ink-900/40 p-4 text-sm sm:grid-cols-2">
+                    <p><span className="font-semibold text-ink-300">Enrolled:</span> {new Date(enrollment.enrolledAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}</p>
+                    <p><span className="font-semibold text-ink-300">Course:</span> {enrollment.courseCategory} · {enrollment.courseDuration}</p>
+                    <p><span className="font-semibold text-ink-300">Price:</span> {enrollment.courseCurrency} {coursePricing.format(enrollment.coursePriceAmount)}{enrollment.coursePricingType === 'hourly' ? '/hour' : ''}</p>
+                    <p><span className="font-semibold text-ink-300">Delivery:</span> {deliveryLabel(enrollment.courseDeliveryMethod)}</p>
+                    <p className="sm:col-span-2 whitespace-pre-line text-ink-400">{enrollment.courseDescription}</p>
+                    <p className="sm:col-span-2 text-ink-400">Skills: {enrollment.courseSkills.join(', ') || 'Not specified'}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {enrollment.conversationId && (
+                      <Link href={`/mentor/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}>
+                        <Button size="sm" variant="secondary" className="gap-1">
+                          <MessageSquareText className="h-3.5 w-3.5" />Open learner conversation
+                        </Button>
+                      </Link>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
       ) : enquiries.length === 0 ? (
         <div className="card">
           <EmptyState
@@ -352,7 +436,7 @@ export function MentorCoursesPage() {
                     <p className="whitespace-pre-line text-sm leading-6 text-ink-500">{enquiry.mentorResponse}</p>
                   </div>
                 )}
-                {enquiry.status !== 'closed' && (
+                {(enquiry.status === 'new' || enquiry.status === 'responded') && (
                   <div className="space-y-2">
                     <label htmlFor={`response-${enquiry.id}`} className="label">Respond to learner</label>
                     <textarea
@@ -364,6 +448,15 @@ export function MentorCoursesPage() {
                       onChange={(event) => setResponseDrafts((current) => ({ ...current, [enquiry.id]: event.target.value }))}
                     />
                     <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => void handleAcceptEnquiry(enquiry)}
+                        disabled={busyId === enquiry.id || !enquiry.courseId}
+                        className="gap-1"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />Accept and enrol
+                      </Button>
                       <Button
                         size="sm"
                         onClick={() => void handleResponse(enquiry)}

@@ -5,19 +5,23 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
+  BookOpenCheck,
   LoaderCircle,
+  MessageSquareText,
   Sparkles,
   Wand2,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { DashboardGreeting } from "@/components/layout/DashboardGreeting";
+import { Badge } from "@/components/ui/Badge";
 import { LearnerAgenda } from "@/components/learner/LearnerAgenda";
 import { LearnerRoadmapOverview } from "@/components/learner/LearnerRoadmapOverview";
 import { RecommendedMentorList } from "@/components/mentors/RecommendedMentorList";
 import { WorkshopCard } from "@/components/workshops/WorkshopCard";
 import { getLearnerWorkshops } from "@/services/workshopService";
 import { getSessionsForLearner } from "@/services/sessionService";
+import { getLearnerCourseEnrollments } from "@/services/courseService";
 import {
   getSavedMentorIds,
   saveMentor,
@@ -30,7 +34,7 @@ import {
 } from "@/services/roadmapProgressService";
 import { useToast } from "@/context/ToastContext";
 import { getErrorMessage } from "@/lib/network";
-import type { Session, Workshop } from "@/types";
+import type { CourseEnrollment, Session, Workshop } from "@/types";
 import { useEffect, useState, useCallback } from "react";
 
 const learningTools = [
@@ -56,6 +60,7 @@ export function LearnerDashboard() {
   const [workshops, setWorkshops] = useState<Workshop[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [courseEnrollments, setCourseEnrollments] = useState<CourseEnrollment[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [progressSummary, setProgressSummary] =
     useState<LearnerProgressSummary | null>(null);
@@ -92,14 +97,16 @@ export function LearnerDashboard() {
       getSavedMentorIds(user.id),
       getLearnerProgressSummary(user.id),
       getLearnerWorkshops(user.id),
+      getLearnerCourseEnrollments(user.id),
     ])
-      .then(([sess, saved, prog, events]) => {
+      .then(([sess, saved, prog, events, enrollments]) => {
         if (!active) return;
         setWorkshops(events.filter((w) => w.status === "published"));
         setState("ready");
         setSessions(sess);
         setSavedIds(new Set(saved));
         setProgressSummary(prog);
+        setCourseEnrollments(enrollments);
       })
       .catch(() => {
         if (active) setState("error");
@@ -208,6 +215,103 @@ export function LearnerDashboard() {
               roadmap={latestRoadmap}
               summary={progressSummary}
             />
+
+            <section
+              aria-labelledby="learner-courses-title"
+              className="rounded-xl border border-ink-200 bg-ink-800"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-200 px-4 py-3">
+                <div>
+                  <h2 id="learner-courses-title" className="text-lg font-semibold tracking-tight">
+                    My Courses
+                  </h2>
+                  <p className="mt-0.5 text-sm text-ink-400">
+                    Official course enrolments, separate from pending enquiries
+                  </p>
+                </div>
+                <Link
+                  href="/learner/course-enquiries"
+                  className="btn-ghost inline-flex min-h-11 items-center gap-1 px-2 text-sm text-brand-900 motion-reduce:transition-none"
+                >
+                  View all <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+              </div>
+              {courseEnrollments.length === 0 ? (
+                <div className="flex items-start gap-3 p-4">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-800">
+                    <BookOpenCheck className="size-[18px]" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">No accepted course enrolments yet</p>
+                    <p className="mt-1 text-sm text-ink-400">
+                      A mentor must accept your course enquiry before it appears here.
+                    </p>
+                    <Link
+                      href="/learner/course-enquiries"
+                      className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-brand-900 hover:underline"
+                    >
+                      View course enquiries
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <ul className="divide-y divide-ink-200">
+                  {courseEnrollments.slice(0, 3).map((enrollment) => (
+                    <li key={enrollment.id} className="space-y-2 px-4 py-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="break-words text-sm font-semibold">{enrollment.courseTitle}</h3>
+                          <p className="mt-0.5 text-xs text-ink-400">
+                            Mentor: {enrollment.mentorName} · Enrolled{" "}
+                            {new Date(enrollment.enrolledAt).toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            enrollment.status === "active"
+                              ? "green"
+                              : enrollment.status === "completed"
+                                ? "brand"
+                                : "gray"
+                          }
+                        >
+                          {enrollment.status === "active"
+                            ? "Active"
+                            : enrollment.status === "completed"
+                              ? "Completed"
+                              : "Cancelled"}
+                        </Badge>
+                      </div>
+                      <p className="line-clamp-2 text-sm text-ink-400">{enrollment.courseDescription}</p>
+                      <div className="flex flex-wrap gap-3 text-xs text-ink-400">
+                        <span>{enrollment.courseCategory} · {enrollment.courseDuration}</span>
+                        {enrollment.mentorId && (
+                          <Link
+                            href={`/mentors/${encodeURIComponent(enrollment.mentorId)}`}
+                            className="font-semibold text-brand-900 hover:underline"
+                          >
+                            View mentor
+                          </Link>
+                        )}
+                        {enrollment.conversationId && (
+                          <Link
+                            href={`/learner/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}
+                            className="inline-flex items-center gap-1 font-semibold text-brand-900 hover:underline"
+                          >
+                            <MessageSquareText className="size-3.5" aria-hidden="true" />
+                            Conversation
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
             <section aria-labelledby="learner-tools-title">
               <h2

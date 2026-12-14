@@ -204,6 +204,10 @@ export function getNotificationHref(
       return role === "learner" && entityId
         ? `/learner/course-enquiries?enquiryId=${encodeURIComponent(entityId)}`
         : "/notifications";
+    case "course_enrollment_accepted":
+      return role === "learner" && entityId
+        ? `/learner/course-enquiries?enrollmentId=${encodeURIComponent(entityId)}`
+        : "/notifications";
     case "recommendation_received":
       return role === "learner"
         ? "/learner/profile#recommendations"
@@ -246,6 +250,7 @@ const TYPE_LABELS: Record<string, string> = {
   workshop_registration: "Workshop",
   course_enquiry: "Course Enquiry",
   course_enquiry_response: "Course Enquiry",
+  course_enrollment_accepted: "Course Enrolment",
   recommendation_received: "Recommendation",
   employer_contact: "Opportunity",
   contact_reply: "Inquiry Reply",
