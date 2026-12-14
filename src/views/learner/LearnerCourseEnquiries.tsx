@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { BookOpen, BookOpenCheck, MessageSquareText } from 'lucide-react';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
+import { EnrollmentMilestones } from '@/components/courses/EnrollmentMilestones';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui';
@@ -152,6 +153,7 @@ export function LearnerCourseEnquiriesPage() {
                         </Link>
                       )}
                     </div>
+                    <EnrollmentMilestones enrollment={enrollment} viewerRole="learner" />
                   </article>
                 );
               })

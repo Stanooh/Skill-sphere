@@ -208,6 +208,15 @@ export function getNotificationHref(
       return role === "learner" && entityId
         ? `/learner/course-enquiries?enrollmentId=${encodeURIComponent(entityId)}`
         : "/notifications";
+    case "course_milestone_submission":
+      return role === "mentor" && entityId
+        ? `/mentor/courses?tab=enrollments&enrollmentId=${encodeURIComponent(entityId)}`
+        : "/notifications";
+    case "course_milestone_approved":
+    case "course_milestone_changes_requested":
+      return role === "learner" && entityId
+        ? `/learner/course-enquiries?enrollmentId=${encodeURIComponent(entityId)}`
+        : "/notifications";
     case "recommendation_received":
       return role === "learner"
         ? "/learner/profile#recommendations"
@@ -251,6 +260,9 @@ const TYPE_LABELS: Record<string, string> = {
   course_enquiry: "Course Enquiry",
   course_enquiry_response: "Course Enquiry",
   course_enrollment_accepted: "Course Enrolment",
+  course_milestone_submission: "Milestone Submission",
+  course_milestone_approved: "Milestone Review",
+  course_milestone_changes_requested: "Milestone Review",
   recommendation_received: "Recommendation",
   employer_contact: "Opportunity",
   contact_reply: "Inquiry Reply",

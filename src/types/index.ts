@@ -12,6 +12,7 @@ export type CoursePricingType = 'fixed' | 'hourly';
 export type CourseDeliveryMethod = 'online' | 'in_person' | 'hybrid';
 export type CourseEnquiryStatus = 'new' | 'responded' | 'closed' | 'accepted';
 export type CourseEnrollmentStatus = 'active' | 'completed' | 'cancelled';
+export type CourseMilestoneStatus = 'not_started' | 'in_progress' | 'submitted' | 'changes_requested' | 'approved';
 
 export type Availability = 'available' | 'limited' | 'unavailable';
 
@@ -225,6 +226,37 @@ export interface CourseEnrollment {
   status: CourseEnrollmentStatus;
   enrolledAt: string;
   endedAt: string | null;
+}
+
+export interface CourseMilestoneTemplate {
+  id: string;
+  title: string;
+  description: string;
+  expectedDeliverable: string;
+  position: number;
+  isRequired: boolean;
+  requiresEvidence: boolean;
+}
+
+export interface CourseMilestoneSubmission {
+  id: string;
+  attemptNumber: number;
+  description: string;
+  evidenceCount: number;
+  status: Extract<CourseMilestoneStatus, 'submitted' | 'changes_requested' | 'approved'>;
+  submittedAt: string;
+  reviewerId: string | null;
+  reviewedAt: string | null;
+  mentorFeedback: string | null;
+}
+
+export interface EnrollmentMilestone extends CourseMilestoneTemplate {
+  enrollmentId: string;
+  status: CourseMilestoneStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  requiresEvidence: boolean;
+  submissions: CourseMilestoneSubmission[];
 }
 
 export interface RoadmapMilestone {

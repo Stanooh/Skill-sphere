@@ -1,0 +1,337 @@
+import { createClient } from '@/lib/supabase/client';
+import { getErrorMessage } from '@/lib/network';
+import type {
+  CourseMilestoneStatus,
+  CourseMilestoneSubmission,
+  CourseMilestoneTemplate,
+  EnrollmentMilestone,
+} from '@/types';
+
+const EVIDENCE_BUCKET = 'course-milestone-evidence';
+const MAX_EVIDENCE_FILES = 5;
+const MAX_EVIDENCE_SIZE = 10 * 1024 * 1024;
+const ALLOWED_EVIDENCE_TYPES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+type DbMilestoneTemplate = {
+  id: string;
+  title: string;
+  description: string;
+  expected_deliverable: string;
+  position: number;
+  is_required: boolean;
+  requires_evidence: boolean;
+};
+
+type DbEnrollmentMilestone = DbMilestoneTemplate & {
+  enrollment_id: string;
+  status: CourseMilestoneStatus;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
+type DbSubmission = {
+  id: string;
+  enrollment_milestone_id: string;
+  attempt_number: number;
+  description: string;
+  evidence_paths: string[];
+  status: CourseMilestoneSubmission['status'];
+  submitted_at: string;
+  reviewer_id: string | null;
+  reviewed_at: string | null;
+  mentor_feedback: string | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseTemplate(value: unknown): DbMilestoneTemplate {
+  if (
+    !isRecord(value)
+    || typeof value.id !== 'string'
+    || typeof value.title !== 'string'
+    || typeof value.description !== 'string'
+    || typeof value.expected_deliverable !== 'string'
+    || typeof value.position !== 'number'
+    || typeof value.is_required !== 'boolean'
+    || typeof value.requires_evidence !== 'boolean'
+  ) {
+    throw new Error('Could not read the course milestone plan. Refresh and try again.');
+  }
+  return value as DbMilestoneTemplate;
+}
+
+function parseEnrollmentMilestone(value: unknown): DbEnrollmentMilestone {
+  const row = parseTemplate(value);
+  if (
+    !isRecord(value)
+    || typeof value.enrollment_id !== 'string'
+    || !isMilestoneStatus(value.status)
+    || (typeof value.started_at !== 'string' && value.started_at !== null)
+    || (typeof value.completed_at !== 'string' && value.completed_at !== null)
+  ) {
+    throw new Error('Could not read the learner milestone progress. Refresh and try again.');
+  }
+  return { ...row, enrollment_id: value.enrollment_id, status: value.status, started_at: value.started_at, completed_at: value.completed_at };
+}
+
+function isMilestoneStatus(value: unknown): value is CourseMilestoneStatus {
+  return value === 'not_started'
+    || value === 'in_progress'
+    || value === 'submitted'
+    || value === 'changes_requested'
+    || value === 'approved';
+}
+
+function parseSubmission(value: unknown): DbSubmission {
+  if (
+    !isRecord(value)
+    || typeof value.id !== 'string'
+    || typeof value.enrollment_milestone_id !== 'string'
+    || typeof value.attempt_number !== 'number'
+    || typeof value.description !== 'string'
+    || !Array.isArray(value.evidence_paths)
+    || !value.evidence_paths.every((path: unknown) => typeof path === 'string')
+    || (value.status !== 'submitted' && value.status !== 'changes_requested' && value.status !== 'approved')
+    || typeof value.submitted_at !== 'string'
+    || (typeof value.reviewer_id !== 'string' && value.reviewer_id !== null)
+    || (typeof value.reviewed_at !== 'string' && value.reviewed_at !== null)
+    || (typeof value.mentor_feedback !== 'string' && value.mentor_feedback !== null)
+  ) {
+    throw new Error('Could not read a milestone submission. Refresh and try again.');
+  }
+  return value as DbSubmission;
+}
+
+function mapTemplate(row: DbMilestoneTemplate): CourseMilestoneTemplate {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    expectedDeliverable: row.expected_deliverable,
+    position: row.position,
+    isRequired: row.is_required,
+    requiresEvidence: row.requires_evidence,
+  };
+}
+
+function mapSubmission(row: DbSubmission): CourseMilestoneSubmission {
+  return {
+    id: row.id,
+    attemptNumber: row.attempt_number,
+    description: row.description,
+    evidenceCount: row.evidence_paths.length,
+    status: row.status,
+    submittedAt: row.submitted_at,
+    reviewerId: row.reviewer_id,
+    reviewedAt: row.reviewed_at,
+    mentorFeedback: row.mentor_feedback,
+  };
+}
+
+const TEMPLATE_FIELDS = 'id,title,description,expected_deliverable,position,is_required,requires_evidence';
+
+export async function getCourseMilestoneTemplates(courseId: string): Promise<CourseMilestoneTemplate[]> {
+  const { data, error } = await createClient()
+    .from('course_milestones')
+    .select(TEMPLATE_FIELDS)
+    .eq('course_id', courseId)
+    .order('position', { ascending: true });
+
+  if (error) throw new Error(getErrorMessage(error, 'Could not load this course milestone plan.'));
+  if (!Array.isArray(data)) throw new Error('Could not read this course milestone plan. Refresh and try again.');
+  return data.map(parseTemplate).map(mapTemplate);
+}
+
+export async function saveCourseMilestones(
+  courseId: string,
+  milestones: Array<Omit<CourseMilestoneTemplate, 'id' | 'position'> & { id?: string }>,
+): Promise<void> {
+  const { error } = await createClient().rpc('save_course_milestones', {
+    p_course_id: courseId,
+    p_milestones: milestones.map((milestone) => ({
+      ...(milestone.id ? { id: milestone.id } : {}),
+      title: milestone.title.trim(),
+      description: milestone.description.trim(),
+      expected_deliverable: milestone.expectedDeliverable.trim(),
+      is_required: milestone.isRequired,
+      requires_evidence: milestone.requiresEvidence,
+    })),
+  });
+  if (error) throw new Error(getErrorMessage(error, 'Could not save this course milestone plan.'));
+}
+
+export async function getEnrollmentMilestones(enrollmentId: string): Promise<EnrollmentMilestone[]> {
+  const supabase = createClient();
+  const { data: milestoneData, error: milestoneError } = await supabase
+    .from('enrollment_milestones')
+    .select('id,enrollment_id,course_milestone_id,title_snapshot,description_snapshot,expected_deliverable_snapshot,position,is_required,requires_evidence_snapshot,status,started_at,completed_at')
+    .eq('enrollment_id', enrollmentId)
+    .order('position', { ascending: true });
+
+  if (milestoneError) throw new Error(getErrorMessage(milestoneError, 'Could not load milestone progress.'));
+  if (!Array.isArray(milestoneData)) throw new Error('Could not read milestone progress. Refresh and try again.');
+
+  const milestones = milestoneData.map((value) => {
+    if (!isRecord(value)) throw new Error('Could not read milestone progress. Refresh and try again.');
+    return parseEnrollmentMilestone({
+      id: value.id,
+      title: value.title_snapshot,
+      description: value.description_snapshot,
+      expected_deliverable: value.expected_deliverable_snapshot,
+      position: value.position,
+      is_required: value.is_required,
+      requires_evidence: value.requires_evidence_snapshot,
+      enrollment_id: value.enrollment_id,
+      status: value.status,
+      started_at: value.started_at,
+      completed_at: value.completed_at,
+    });
+  });
+  if (milestones.length === 0) return [];
+
+  const milestoneIds = milestones.map((milestone) => milestone.id);
+  const { data: submissionData, error: submissionError } = await supabase
+    .from('course_milestone_submissions')
+    .select('id,enrollment_milestone_id,attempt_number,description,evidence_paths,status,submitted_at,reviewer_id,reviewed_at,mentor_feedback')
+    .in('enrollment_milestone_id', milestoneIds)
+    .order('attempt_number', { ascending: true });
+
+  if (submissionError) throw new Error(getErrorMessage(submissionError, 'Could not load milestone submissions.'));
+  if (!Array.isArray(submissionData)) throw new Error('Could not read milestone submissions. Refresh and try again.');
+  const submissions = submissionData.map(parseSubmission);
+  const submissionsByMilestone = new Map<string, CourseMilestoneSubmission[]>();
+  for (const submission of submissions) {
+    const group = submissionsByMilestone.get(submission.enrollment_milestone_id) ?? [];
+    group.push(mapSubmission(submission));
+    submissionsByMilestone.set(submission.enrollment_milestone_id, group);
+  }
+
+  return milestones.map((milestone) => ({
+    ...mapTemplate(milestone),
+    enrollmentId: milestone.enrollment_id,
+    status: milestone.status,
+    startedAt: milestone.started_at,
+    completedAt: milestone.completed_at,
+    requiresEvidence: milestone.requires_evidence,
+    submissions: submissionsByMilestone.get(milestone.id) ?? [],
+  }));
+}
+
+export async function startCourseMilestone(milestoneId: string): Promise<void> {
+  const { error } = await createClient().rpc('start_course_milestone', {
+    p_enrollment_milestone_id: milestoneId,
+  });
+  if (error) throw new Error(getErrorMessage(error, 'Could not start this milestone.'));
+}
+
+function validateEvidenceFiles(files: File[]): void {
+  if (files.length > MAX_EVIDENCE_FILES) throw new Error('Attach no more than five evidence files.');
+  for (const file of files) {
+    if (!ALLOWED_EVIDENCE_TYPES.has(file.type)) {
+      throw new Error('Evidence files must be PDF, JPEG, PNG, or WebP.');
+    }
+    if (file.size < 1 || file.size > MAX_EVIDENCE_SIZE) {
+      throw new Error('Each evidence file must be smaller than 10 MB.');
+    }
+  }
+}
+
+export async function submitCourseMilestone(
+  learnerId: string,
+  enrollmentId: string,
+  milestone: EnrollmentMilestone,
+  description: string,
+  files: File[],
+): Promise<void> {
+  const trimmedDescription = description.trim();
+  if (trimmedDescription.length < 20 || trimmedDescription.length > 4000) {
+    throw new Error('Describe your progress in 20 to 4,000 characters.');
+  }
+  validateEvidenceFiles(files);
+  if (milestone.requiresEvidence && files.length === 0) {
+    throw new Error('Attach at least one evidence file for this milestone.');
+  }
+
+  const supabase = createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user || authData.user.id !== learnerId) {
+    throw new Error(getErrorMessage(authError, 'Sign in as the enrolled learner to submit milestone work.'));
+  }
+
+  const submissionId = crypto.randomUUID();
+  const uploadedPaths: string[] = [];
+  try {
+    for (const file of files) {
+      const extension = file.type === 'application/pdf'
+        ? 'pdf'
+        : file.type === 'image/jpeg'
+          ? 'jpg'
+          : file.type === 'image/png'
+            ? 'png'
+            : 'webp';
+      const path = `${learnerId}/${enrollmentId}/${milestone.id}/${submissionId}/${crypto.randomUUID()}.${extension}`;
+      const { error } = await supabase.storage
+        .from(EVIDENCE_BUCKET)
+        .upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw new Error(getErrorMessage(error, 'Could not upload milestone evidence.'));
+      uploadedPaths.push(path);
+    }
+
+    const { error } = await supabase.rpc('submit_course_milestone', {
+      p_enrollment_milestone_id: milestone.id,
+      p_submission_id: submissionId,
+      p_description: trimmedDescription,
+      p_evidence_paths: uploadedPaths,
+    });
+    if (error) throw new Error(getErrorMessage(error, 'Could not submit this milestone.'));
+  } catch (error) {
+    if (uploadedPaths.length > 0) {
+      const { error: cleanupError } = await supabase.storage.from(EVIDENCE_BUCKET).remove(uploadedPaths);
+      if (cleanupError) console.warn('Could not remove unreferenced milestone evidence uploads.', cleanupError);
+    }
+    throw error;
+  }
+}
+
+export async function reviewCourseMilestoneSubmission(
+  submissionId: string,
+  decision: 'approved' | 'changes_requested',
+  feedback?: string,
+): Promise<void> {
+  const { error } = await createClient().rpc('review_course_milestone_submission', {
+    p_submission_id: submissionId,
+    p_decision: decision,
+    p_feedback: feedback?.trim() || null,
+  });
+  if (error) throw new Error(getErrorMessage(error, 'Could not review this milestone submission.'));
+}
+
+export async function getCourseMilestoneEvidenceUrls(submissionId: string): Promise<string[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('course_milestone_submissions')
+    .select('evidence_paths')
+    .eq('id', submissionId)
+    .single();
+
+  if (error || !data || !Array.isArray(data.evidence_paths)) {
+    throw new Error(getErrorMessage(error, 'Could not load the evidence for this submission.'));
+  }
+  const urls = await Promise.all(data.evidence_paths.map(async (path: string) => {
+    const { data: signed, error: signedError } = await supabase.storage
+      .from(EVIDENCE_BUCKET)
+      .createSignedUrl(path, 300, { download: true });
+    if (signedError || !signed) {
+      throw new Error(getErrorMessage(signedError, 'Could not create a secure evidence link.'));
+    }
+    return signed.signedUrl;
+  }));
+  return urls;
+}

@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock3,
   EyeOff,
+  ListChecks,
   MessageSquareText,
   Pencil,
   Plus,
@@ -22,6 +23,8 @@ import { EmptyState } from '@/components/ui';
 import { Badge } from '@/components/ui/Badge';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { MentorCourseForm } from '@/components/courses/MentorCourseForm';
+import { CourseMilestonePlanEditor } from '@/components/courses/CourseMilestonePlanEditor';
+import { EnrollmentMilestones } from '@/components/courses/EnrollmentMilestones';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import {
@@ -85,6 +88,7 @@ export function MentorCoursesPage() {
   const [loadError, setLoadError] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<MentorCourse | null>(null);
+  const [milestoneCourse, setMilestoneCourse] = useState<MentorCourse | null>(null);
   const [responseDrafts, setResponseDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -334,6 +338,9 @@ export function MentorCoursesPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 border-t border-ink-100 p-4">
+                  <Button size="sm" variant="secondary" onClick={() => setMilestoneCourse(course)} disabled={busyId === course.id} className="gap-1">
+                    <ListChecks className="h-3.5 w-3.5" />Milestones
+                  </Button>
                   <Button size="sm" variant="secondary" onClick={() => openEdit(course)} disabled={busyId === course.id} className="gap-1">
                     <Pencil className="h-3.5 w-3.5" />Edit
                   </Button>
@@ -371,7 +378,11 @@ export function MentorCoursesPage() {
             {enrollments.map((enrollment) => {
               const status = enrollmentStatus(enrollment);
               return (
-                <article key={enrollment.id} id={`enrollment-${enrollment.id}`} className="card space-y-4">
+                <article
+                  key={enrollment.id}
+                  id={`enrollment-${enrollment.id}`}
+                  className={`card space-y-4 ${searchParams.get('enrollmentId') === enrollment.id ? 'border-brand ring-1 ring-brand/40' : ''}`}
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-ink-300">Enrolled learner</p>
@@ -397,6 +408,7 @@ export function MentorCoursesPage() {
                       </Link>
                     )}
                   </div>
+                  <EnrollmentMilestones enrollment={enrollment} viewerRole="mentor" />
                 </article>
               );
             })}
@@ -500,6 +512,14 @@ export function MentorCoursesPage() {
           course={editingCourse}
           onClose={() => setFormOpen(false)}
           onSaved={handleSaved}
+        />
+      )}
+      {milestoneCourse && (
+        <CourseMilestonePlanEditor
+          courseId={milestoneCourse.id}
+          courseTitle={milestoneCourse.title}
+          onClose={() => setMilestoneCourse(null)}
+          onSaved={() => setMilestoneCourse(null)}
         />
       )}
     </DashboardLayout>
