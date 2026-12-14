@@ -25,6 +25,7 @@ import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout
 import { MentorCourseForm } from '@/components/courses/MentorCourseForm';
 import { CourseMilestonePlanEditor } from '@/components/courses/CourseMilestonePlanEditor';
 import { EnrollmentMilestones } from '@/components/courses/EnrollmentMilestones';
+import { CourseCompletionPanel } from '@/components/courses/CourseCompletionPanel';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import {
@@ -40,7 +41,7 @@ import {
 } from '@/services/courseService';
 import type { CourseEnrollment, CourseEnquiry, MentorCourse } from '@/types';
 
-type CoursesTab = 'courses' | 'enquiries' | 'enrollments';
+type CoursesTab = 'courses' | 'enquiries' | 'enrollments' | 'completion-reviews';
 
 const coursePricing = new Intl.NumberFormat('en-KE', {
   minimumFractionDigits: 0,
@@ -80,6 +81,8 @@ export function MentorCoursesPage() {
     ? 'enquiries'
     : searchParams.get('tab') === 'enrollments'
       ? 'enrollments'
+      : searchParams.get('tab') === 'completion-reviews'
+        ? 'completion-reviews'
       : 'courses';
   const [courses, setCourses] = useState<MentorCourse[]>([]);
   const [enquiries, setEnquiries] = useState<CourseEnquiry[]>([]);
@@ -279,6 +282,15 @@ export function MentorCoursesPage() {
           >
             Enrolled learners ({enrollments.length})
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'completion-reviews'}
+            onClick={() => selectTab('completion-reviews')}
+            className={`min-h-11 rounded-lg px-4 text-sm font-semibold transition-colors ${activeTab === 'completion-reviews' ? 'bg-brand-900 text-white' : 'text-ink-400 hover:text-ink'}`}
+          >
+            Completion reviews
+          </button>
         </div>
         <Link href={`/mentors/${user.id}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand hover:text-brand-700">
           View public profile <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -409,9 +421,44 @@ export function MentorCoursesPage() {
                     )}
                   </div>
                   <EnrollmentMilestones enrollment={enrollment} viewerRole="mentor" />
+                  <CourseCompletionPanel enrollment={enrollment} viewerRole="mentor" />
                 </article>
               );
             })}
+          </div>
+        )
+      ) : activeTab === 'completion-reviews' ? (
+        enrollments.length === 0 ? (
+          <div className="card">
+            <EmptyState
+              icon={<CheckCircle2 className="h-6 w-6" />}
+              title="No completion reviews"
+              description="Learners who request final course completion review will appear here."
+            />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {enrollments.map((enrollment) => (
+              <article key={enrollment.id} className="card space-y-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-300">Completion review</p>
+                  <h2 className="mt-1 text-lg font-semibold text-ink">{enrollment.learnerName}</h2>
+                  <p className="mt-1 text-sm text-ink-400">{enrollment.courseTitle}</p>
+                  <p className="mt-1 text-xs text-ink-300">
+                    Enrolled {new Date(enrollment.enrolledAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                  </p>
+                </div>
+                {enrollment.conversationId && (
+                  <Link href={`/mentor/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}>
+                    <Button size="sm" variant="secondary" className="gap-1">
+                      <MessageSquareText className="h-3.5 w-3.5" />Open learner conversation
+                    </Button>
+                  </Link>
+                )}
+                <EnrollmentMilestones enrollment={enrollment} viewerRole="mentor" />
+                <CourseCompletionPanel enrollment={enrollment} viewerRole="mentor" />
+              </article>
+            ))}
           </div>
         )
       ) : enquiries.length === 0 ? (

@@ -1,0 +1,346 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Clock3, RotateCcw } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/context/ToastContext';
+import {
+  approveCourseCompletion,
+  getCourseCompletionEligibility,
+  getEnrollmentCompletionRequests,
+  rejectCourseCompletion,
+  requestCourseCompletion,
+} from '@/services/courseMilestoneService';
+import type { CourseCompletionEligibility, CourseCompletionRequest, CourseEnrollment } from '@/types';
+
+interface CourseCompletionPanelProps {
+  enrollment: CourseEnrollment;
+  viewerRole: 'learner' | 'mentor';
+}
+
+export function CourseCompletionPanel({
+  enrollment,
+  viewerRole,
+}: CourseCompletionPanelProps) {
+  const { show } = useToast();
+  const [eligibility, setEligibility] = useState<CourseCompletionEligibility | null>(null);
+  const [history, setHistory] = useState<CourseCompletionRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [mentorNotes, setMentorNotes] = useState('');
+  const [rejectionFeedback, setRejectionFeedback] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const [nextEligibility, nextHistory] = await Promise.all([
+        getCourseCompletionEligibility(enrollment.id),
+        getEnrollmentCompletionRequests(enrollment.id),
+      ]);
+      setEligibility(nextEligibility);
+      setHistory(nextHistory);
+    } catch (error) {
+      setLoadError(true);
+      show(error instanceof Error ? error.message : 'Could not load course completion status.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [enrollment.id, show]);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      if (active) await load();
+    };
+    void run();
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  const handleRequest = async () => {
+    if (!eligibility?.eligible) return;
+    setBusy(true);
+    try {
+      await requestCourseCompletion(enrollment.id);
+      setConfirmOpen(false);
+      show('Completion review requested. Your mentor has been notified.', 'success');
+      await load();
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Could not request course completion review.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pendingRequest = history.find((request) => request.status === 'pending_review')
+    ?? (eligibility?.pendingRequestId
+      ? history.find((request) => request.id === eligibility.pendingRequestId)
+      : undefined);
+
+  const handleApprove = async () => {
+    if (!pendingRequest) return;
+    setBusy(true);
+    try {
+      await approveCourseCompletion(pendingRequest.id, mentorNotes);
+      setMentorNotes('');
+      show('Course completion approved.', 'success');
+      await load();
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Could not approve course completion.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!pendingRequest) return;
+    setBusy(true);
+    try {
+      await rejectCourseCompletion(pendingRequest.id, rejectionFeedback);
+      setRejectionFeedback('');
+      show('Completion review rejected and feedback sent to the learner.', 'success');
+      await load();
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Could not reject course completion.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-24 items-center justify-center gap-3 text-sm text-ink-300" role="status">
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+        Loading completion status…
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-2 rounded-xl border border-ink-200 p-4" role="alert">
+        <p className="text-sm text-ink-400">Course completion status could not be loaded.</p>
+        <Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>
+      </div>
+    );
+  }
+
+  if (!eligibility) return null;
+
+  const outstanding = eligibility.requiredMilestoneCount - eligibility.approvedRequiredMilestoneCount;
+  const latest = history[0];
+
+  return (
+    <section className="space-y-4 border-t border-ink-100 pt-4" aria-label="Course completion review">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-ink">Final course completion</h3>
+          <p className="mt-1 text-sm text-ink-400">
+            Mentor approval is separate from milestone progress and certificate issuance.
+          </p>
+        </div>
+        {eligibility.completionApproved ? (
+          <Badge variant="green">Completion approved</Badge>
+        ) : pendingRequest ? (
+          <Badge variant="amber">Awaiting mentor review</Badge>
+        ) : eligibility.eligible ? (
+          <Badge variant="brand">Eligible for final review</Badge>
+        ) : (
+          <Badge variant="gray">Not yet eligible</Badge>
+        )}
+      </div>
+
+      <div className="grid gap-3 rounded-xl bg-ink-900/40 p-4 sm:grid-cols-2">
+        <p className="text-sm text-ink-400">
+          <span className="font-semibold text-ink-300">Required milestones:</span>{' '}
+          {eligibility.approvedRequiredMilestoneCount} / {eligibility.requiredMilestoneCount} approved
+        </p>
+        <p className="text-sm text-ink-400">
+          <span className="font-semibold text-ink-300">Optional milestones:</span>{' '}
+          {eligibility.optionalMilestoneCount}
+        </p>
+        {eligibility.requiredMilestoneCount === 0 && (
+          <p className="text-sm text-amber-200 sm:col-span-2">
+            The mentor must configure at least one required milestone before final completion review can be requested.
+          </p>
+        )}
+        {!eligibility.eligible && eligibility.requiredMilestoneCount > 0 && (
+          <p className="text-sm text-ink-400 sm:col-span-2">
+            {outstanding > 0
+              ? `${outstanding} required ${outstanding === 1 ? 'milestone remains' : 'milestones remain'} for approval.`
+              : 'Course milestone eligibility is being refreshed.'}
+          </p>
+        )}
+      </div>
+
+      {viewerRole === 'learner' && (
+        <>
+          {eligibility.completionApproved ? (
+            <div className="flex items-start gap-3 rounded-xl border border-emerald-800 bg-emerald-950/30 p-4">
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
+              <div>
+                <p className="font-semibold text-emerald-200">Your course completion was approved</p>
+                {eligibility.approvedAt && (
+                  <p className="mt-1 text-sm text-ink-400">
+                    Approved {new Date(eligibility.approvedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : pendingRequest ? (
+            <div className="flex items-start gap-3 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
+              <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+              <div>
+                <p className="font-semibold text-amber-200">Your completion review is awaiting mentor review</p>
+                <p className="mt-1 text-sm text-ink-400">
+                  Requested {new Date(pendingRequest.requestedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <Button
+              onClick={() => setConfirmOpen(true)}
+              disabled={!eligibility.eligible || enrollment.status !== 'active'}
+              className="gap-1"
+            >
+              <RotateCcw className="h-4 w-4" />Request Course Completion Review
+            </Button>
+          )}
+
+          {latest?.status === 'rejected' && !pendingRequest && !eligibility.completionApproved && (
+            <div className="rounded-xl border border-amber-800 bg-amber-950/30 p-4">
+              <p className="text-sm font-semibold text-amber-200">Previous completion request rejected</p>
+              {latest.mentorFeedback && (
+                <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink-300">{latest.mentorFeedback}</p>
+              )}
+              {latest.reviewedAt && (
+                <p className="mt-2 text-xs text-ink-400">
+                  Reviewed {new Date(latest.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                </p>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {viewerRole === 'mentor' && pendingRequest && (
+        <div className="space-y-4 rounded-xl border border-brand-800 bg-brand-950/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-ink">Completion decision</p>
+            <p className="text-xs text-ink-400">
+              Requested {new Date(pendingRequest.requestedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+            </p>
+          </div>
+          <label className="block text-sm font-medium text-ink-300">
+            Approval notes (optional)
+            <textarea
+              className="input mt-1 min-h-20 resize-y"
+              value={mentorNotes}
+              maxLength={4000}
+              onChange={(event) => setMentorNotes(event.target.value)}
+              placeholder="Add an optional note to accompany the approval."
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={busy} onClick={() => void handleApprove()}>
+              Approve completion
+            </Button>
+          </div>
+          <label className="block text-sm font-medium text-ink-300">
+            Rejection feedback (required)
+            <textarea
+              className="input mt-1 min-h-24 resize-y"
+              value={rejectionFeedback}
+              maxLength={4000}
+              onChange={(event) => setRejectionFeedback(event.target.value)}
+              placeholder="Explain what the learner must address before requesting review again."
+            />
+          </label>
+          <Button
+            size="sm"
+            variant="destructive"
+            loading={busy}
+            disabled={rejectionFeedback.trim().length < 20}
+            onClick={() => void handleReject()}
+          >
+            Reject completion
+          </Button>
+        </div>
+      )}
+
+      {history.length > 0 && (
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer py-2 font-medium text-ink-300">
+            Completion request history ({history.length})
+          </summary>
+          <div className="space-y-2">
+            {history.map((request) => (
+              <div key={request.id} className="rounded-lg bg-ink-900/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge
+                    variant={request.status === 'approved' ? 'green' : request.status === 'rejected' ? 'red' : 'amber'}
+                  >
+                    {request.status === 'pending_review'
+                      ? 'Pending review'
+                      : request.status === 'approved'
+                        ? 'Approved'
+                        : 'Rejected'}
+                  </Badge>
+                  <span className="text-xs text-ink-400">
+                    Requested {new Date(request.requestedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                  </span>
+                </div>
+                {request.mentorFeedback && (
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink-300">{request.mentorFeedback}</p>
+                )}
+                {request.reviewedAt && (
+                  <p className="mt-2 text-xs text-ink-400">
+                    Reviewed {new Date(request.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {viewerRole === 'learner' && (
+        <Modal
+          open={confirmOpen}
+          onClose={() => setConfirmOpen(false)}
+          title="Request course completion review"
+          size="md"
+        >
+          <div className="space-y-4">
+            <p className="text-sm leading-6 text-ink-400">
+              Confirm that you want your mentor to review final completion for <strong className="text-ink">{enrollment.courseTitle}</strong>.
+            </p>
+            <div className="space-y-2 rounded-xl bg-ink-900/40 p-4 text-sm text-ink-400">
+              <p><span className="font-semibold text-ink-300">Mentor:</span> {enrollment.mentorName}</p>
+              <p><span className="font-semibold text-ink-300">Required milestones:</span> {eligibility.approvedRequiredMilestoneCount} / {eligibility.requiredMilestoneCount} approved</p>
+              <p><span className="font-semibold text-ink-300">Optional milestones:</span> {eligibility.optionalMilestoneCount}</p>
+              <p><span className="font-semibold text-ink-300">Overall required-progress:</span> {eligibility.requiredMilestoneCount > 0 ? Math.round((eligibility.approvedRequiredMilestoneCount / eligibility.requiredMilestoneCount) * 100) : 0}%</p>
+            </div>
+            <p className="text-xs leading-5 text-ink-400">
+              Your mentor will approve or reject the request. Approval is not certificate issuance.
+            </p>
+            <div className="flex flex-col-reverse gap-2 border-t border-ink-100 pt-4 sm:flex-row sm:justify-end">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="button" loading={busy} onClick={() => void handleRequest()}>
+                Send completion request
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
+}

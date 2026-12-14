@@ -137,6 +137,11 @@ export function CourseMilestonePlanEditor({
               Add at least one milestone before saving. Current enrolled learners receive this initial plan when it is first saved.
             </p>
           )}
+          {milestones.length > 0 && !milestones.some((milestone) => milestone.isRequired) && (
+            <p className="rounded-xl border border-amber-800 bg-amber-950/30 p-3 text-sm text-amber-200">
+              Learners cannot request final course completion until at least one milestone is marked required and approved.
+            </p>
+          )}
           <div className="space-y-4">
             {milestones.map((milestone, index) => (
               <fieldset key={milestone.key} className="space-y-3 rounded-xl border border-ink-200 p-4">

@@ -5,6 +5,9 @@ import type {
   CourseMilestoneSubmission,
   CourseMilestoneTemplate,
   EnrollmentMilestone,
+  CourseCompletionEligibility,
+  CourseCompletionRequest,
+  CourseCompletionRequestStatus,
 } from '@/types';
 
 const EVIDENCE_BUCKET = 'course-milestone-evidence';
@@ -334,4 +337,127 @@ export async function getCourseMilestoneEvidenceUrls(submissionId: string): Prom
     return signed.signedUrl;
   }));
   return urls;
+}
+
+function isCompletionStatus(value: unknown): value is CourseCompletionRequestStatus {
+  return value === 'pending_review' || value === 'approved' || value === 'rejected';
+}
+
+export async function getCourseCompletionEligibility(
+  enrollmentId: string,
+): Promise<CourseCompletionEligibility> {
+  const { data, error } = await createClient().rpc('get_course_completion_eligibility', {
+    p_enrollment_id: enrollmentId,
+  });
+  if (error || !isRecord(data)) {
+    throw new Error(getErrorMessage(error, 'Could not load course completion status.'));
+  }
+  if (
+    data.enrollment_id !== enrollmentId
+    || (data.enrollment_status !== 'active'
+      && data.enrollment_status !== 'completed'
+      && data.enrollment_status !== 'cancelled')
+    || typeof data.required_milestone_count !== 'number'
+    || typeof data.approved_required_milestone_count !== 'number'
+    || typeof data.optional_milestone_count !== 'number'
+    || typeof data.eligible !== 'boolean'
+    || typeof data.has_pending_request !== 'boolean'
+    || typeof data.completion_approved !== 'boolean'
+  ) {
+    throw new Error('Could not read the course completion status. Refresh and try again.');
+  }
+  return {
+    enrollmentId,
+    enrollmentStatus: data.enrollment_status,
+    requiredMilestoneCount: data.required_milestone_count,
+    approvedRequiredMilestoneCount: data.approved_required_milestone_count,
+    optionalMilestoneCount: data.optional_milestone_count,
+    eligible: data.eligible,
+    hasPendingRequest: data.has_pending_request,
+    pendingRequestId: typeof data.pending_request_id === 'string' ? data.pending_request_id : null,
+    pendingRequestedAt: typeof data.pending_requested_at === 'string' ? data.pending_requested_at : null,
+    completionApproved: data.completion_approved,
+    approvedAt: typeof data.approved_at === 'string' ? data.approved_at : null,
+    latestRequestStatus: isCompletionStatus(data.latest_request_status) ? data.latest_request_status : null,
+    latestRequestId: typeof data.latest_request_id === 'string' ? data.latest_request_id : null,
+    latestRequestedAt: typeof data.latest_requested_at === 'string' ? data.latest_requested_at : null,
+    latestReviewedAt: typeof data.latest_reviewed_at === 'string' ? data.latest_reviewed_at : null,
+    latestReviewFeedback: typeof data.latest_review_feedback === 'string' ? data.latest_review_feedback : null,
+  };
+}
+
+export async function requestCourseCompletion(enrollmentId: string): Promise<string> {
+  const { data, error } = await createClient().rpc('request_course_completion', {
+    p_enrollment_id: enrollmentId,
+  });
+  if (error) throw new Error(getErrorMessage(error, 'Could not request course completion review.'));
+  if (typeof data !== 'string') {
+    throw new Error('Could not confirm your completion request. Refresh and try again.');
+  }
+  return data;
+}
+
+export async function approveCourseCompletion(
+  requestId: string,
+  mentorNotes?: string,
+): Promise<string> {
+  const { data, error } = await createClient().rpc('approve_course_completion', {
+    p_request_id: requestId,
+    p_mentor_notes: mentorNotes?.trim() || null,
+  });
+  if (error) throw new Error(getErrorMessage(error, 'Could not approve course completion.'));
+  if (typeof data !== 'string') {
+    throw new Error('Could not confirm the course completion approval. Refresh and try again.');
+  }
+  return data;
+}
+
+export async function rejectCourseCompletion(
+  requestId: string,
+  feedback: string,
+): Promise<void> {
+  const trimmedFeedback = feedback.trim();
+  if (trimmedFeedback.length < 20 || trimmedFeedback.length > 4000) {
+    throw new Error('Provide rejection feedback of 20 to 4,000 characters.');
+  }
+  const { error } = await createClient().rpc('reject_course_completion', {
+    p_request_id: requestId,
+    p_feedback: trimmedFeedback,
+  });
+  if (error) throw new Error(getErrorMessage(error, 'Could not reject course completion.'));
+}
+
+export async function getEnrollmentCompletionRequests(
+  enrollmentId: string,
+): Promise<CourseCompletionRequest[]> {
+  const { data, error } = await createClient()
+    .from('course_completion_requests')
+    .select('id,enrollment_id,learner_id,course_id,mentor_id,status,requested_at,reviewed_by,reviewed_at,mentor_feedback,created_at')
+    .eq('enrollment_id', enrollmentId)
+    .order('requested_at', { ascending: false });
+  if (error) throw new Error(getErrorMessage(error, 'Could not load course completion history.'));
+  if (!Array.isArray(data)) throw new Error('Could not read course completion history. Refresh and try again.');
+  return data.map((row: unknown) => {
+    if (!isRecord(row)
+      || typeof row.id !== 'string'
+      || typeof row.enrollment_id !== 'string'
+      || !isCompletionStatus(row.status)
+      || typeof row.requested_at !== 'string'
+      || typeof row.created_at !== 'string') {
+      throw new Error('Could not read course completion history. Refresh and try again.');
+    }
+    return {
+      id: row.id,
+      enrollmentId: row.enrollment_id,
+      learnerId: typeof row.learner_id === 'string' ? row.learner_id : null,
+      courseId: typeof row.course_id === 'string' ? row.course_id : null,
+      mentorId: typeof row.mentor_id === 'string' ? row.mentor_id : null,
+      status: row.status,
+      requestedAt: row.requested_at,
+      reviewedBy: typeof row.reviewed_by === 'string' ? row.reviewed_by : null,
+      reviewedAt: typeof row.reviewed_at === 'string' ? row.reviewed_at : null,
+      mentorFeedback: typeof row.mentor_feedback === 'string' ? row.mentor_feedback : null,
+      createdAt: row.created_at,
+    };
+  });
 }
