@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { CheckCircle2, Clock3, RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -125,7 +126,12 @@ export function CourseCompletionPanel({
 
   if (loading) {
     return (
-      <div className="flex min-h-24 items-center justify-center gap-3 text-sm text-ink-300" role="status">
+      <div
+        id={`enrollment-completion-${enrollment.id}`}
+        tabIndex={-1}
+        className="scroll-mt-24 flex min-h-24 items-center justify-center gap-3 text-sm text-ink-300"
+        role="status"
+      >
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
         Loading completion status…
       </div>
@@ -134,7 +140,12 @@ export function CourseCompletionPanel({
 
   if (loadError) {
     return (
-      <div className="space-y-2 rounded-xl border border-ink-200 p-4" role="alert">
+      <div
+        id={`enrollment-completion-${enrollment.id}`}
+        tabIndex={-1}
+        className="scroll-mt-24 space-y-2 rounded-xl border border-ink-200 p-4"
+        role="alert"
+      >
         <p className="text-sm text-ink-400">Course completion status could not be loaded.</p>
         <Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>
       </div>
@@ -145,9 +156,17 @@ export function CourseCompletionPanel({
 
   const outstanding = eligibility.requiredMilestoneCount - eligibility.approvedRequiredMilestoneCount;
   const latest = history[0];
+  const latestRejected = latest?.status === 'rejected'
+    && !pendingRequest
+    && !eligibility.completionApproved;
 
   return (
-    <section className="space-y-4 border-t border-ink-100 pt-4" aria-label="Course completion review">
+    <section
+      id={`enrollment-completion-${enrollment.id}`}
+      tabIndex={-1}
+      className="scroll-mt-24 space-y-4 border-t border-ink-100 pt-4"
+      aria-label="Course completion review"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-ink">Final course completion</h3>
@@ -213,6 +232,47 @@ export function CourseCompletionPanel({
                 </p>
               </div>
             </div>
+          ) : latestRejected ? (
+            <div className="space-y-4 rounded-xl border border-rose-800 bg-rose-950/25 p-4" role="status">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-rose-200">Previous completion request rejected</p>
+                <Badge variant="red">Rejected</Badge>
+              </div>
+              <p className="text-sm leading-6 text-ink-300">
+                Review your mentor’s feedback and correct any outstanding work. Rejecting final completion does not
+                automatically change the status of your milestones; check each milestone’s status and its own feedback.
+              </p>
+              {latest.mentorFeedback && (
+                <div className="rounded-lg bg-ink-900/50 p-3">
+                  <p className="text-xs font-semibold text-ink-300">Mentor feedback</p>
+                  <p className="mt-1 whitespace-pre-line text-sm leading-6 text-ink-200">{latest.mentorFeedback}</p>
+                </div>
+              )}
+              {latest.reviewedAt && (
+                <p className="text-xs text-ink-400">
+                  Reviewed {new Date(latest.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                </p>
+              )}
+              <div className="space-y-3">
+                <Link
+                  href={`/learner/course-enquiries?enrollmentId=${encodeURIComponent(enrollment.id)}&completionRequestId=${encodeURIComponent(latest.id)}#enrollment-milestones-${encodeURIComponent(enrollment.id)}`}
+                >
+                  <Button className="w-full sm:w-auto">Address Feedback &amp; Resubmit</Button>
+                </Link>
+                <p className="text-sm text-ink-400">
+                  {eligibility.eligible
+                    ? 'Your required milestones remain approved. After reviewing the feedback, you can request another final review.'
+                    : 'If a required milestone needs revision, resubmit it below and wait for mentor approval before requesting another final review.'}
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmOpen(true)}
+                disabled={!eligibility.eligible || enrollment.status !== 'active'}
+              >
+                Request Another Completion Review
+              </Button>
+            </div>
           ) : (
             <Button
               onClick={() => setConfirmOpen(true)}
@@ -221,20 +281,6 @@ export function CourseCompletionPanel({
             >
               <RotateCcw className="h-4 w-4" />Request Course Completion Review
             </Button>
-          )}
-
-          {latest?.status === 'rejected' && !pendingRequest && !eligibility.completionApproved && (
-            <div className="rounded-xl border border-amber-800 bg-amber-950/30 p-4">
-              <p className="text-sm font-semibold text-amber-200">Previous completion request rejected</p>
-              {latest.mentorFeedback && (
-                <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink-300">{latest.mentorFeedback}</p>
-              )}
-              {latest.reviewedAt && (
-                <p className="mt-2 text-xs text-ink-400">
-                  Reviewed {new Date(latest.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
-                </p>
-              )}
-            </div>
           )}
         </>
       )}

@@ -443,37 +443,55 @@ export async function rejectCourseCompletion(
   return { notificationSent: data.notification_sent };
 }
 
+function parseCompletionRequest(row: unknown): CourseCompletionRequest {
+  if (
+    !isRecord(row)
+    || typeof row.id !== 'string'
+    || typeof row.enrollment_id !== 'string'
+    || !isCompletionStatus(row.status)
+    || typeof row.requested_at !== 'string'
+    || typeof row.created_at !== 'string'
+  ) {
+    throw new Error('Could not read course completion history. Refresh and try again.');
+  }
+  return {
+    id: row.id,
+    enrollmentId: row.enrollment_id,
+    learnerId: typeof row.learner_id === 'string' ? row.learner_id : null,
+    courseId: typeof row.course_id === 'string' ? row.course_id : null,
+    mentorId: typeof row.mentor_id === 'string' ? row.mentor_id : null,
+    status: row.status,
+    requestedAt: row.requested_at,
+    reviewedBy: typeof row.reviewed_by === 'string' ? row.reviewed_by : null,
+    reviewedAt: typeof row.reviewed_at === 'string' ? row.reviewed_at : null,
+    mentorFeedback: typeof row.mentor_feedback === 'string' ? row.mentor_feedback : null,
+    createdAt: row.created_at,
+  };
+}
+
+const COMPLETION_REQUEST_FIELDS = 'id,enrollment_id,learner_id,course_id,mentor_id,status,requested_at,reviewed_by,reviewed_at,mentor_feedback,created_at';
+
+export async function getCourseCompletionRequest(
+  requestId: string,
+): Promise<CourseCompletionRequest | null> {
+  const { data, error } = await createClient()
+    .from('course_completion_requests')
+    .select(COMPLETION_REQUEST_FIELDS)
+    .eq('id', requestId)
+    .maybeSingle();
+  if (error) throw new Error(getErrorMessage(error, 'Could not load this completion request.'));
+  return data ? parseCompletionRequest(data) : null;
+}
+
 export async function getEnrollmentCompletionRequests(
   enrollmentId: string,
 ): Promise<CourseCompletionRequest[]> {
   const { data, error } = await createClient()
     .from('course_completion_requests')
-    .select('id,enrollment_id,learner_id,course_id,mentor_id,status,requested_at,reviewed_by,reviewed_at,mentor_feedback,created_at')
+    .select(COMPLETION_REQUEST_FIELDS)
     .eq('enrollment_id', enrollmentId)
     .order('requested_at', { ascending: false });
   if (error) throw new Error(getErrorMessage(error, 'Could not load course completion history.'));
   if (!Array.isArray(data)) throw new Error('Could not read course completion history. Refresh and try again.');
-  return data.map((row: unknown) => {
-    if (!isRecord(row)
-      || typeof row.id !== 'string'
-      || typeof row.enrollment_id !== 'string'
-      || !isCompletionStatus(row.status)
-      || typeof row.requested_at !== 'string'
-      || typeof row.created_at !== 'string') {
-      throw new Error('Could not read course completion history. Refresh and try again.');
-    }
-    return {
-      id: row.id,
-      enrollmentId: row.enrollment_id,
-      learnerId: typeof row.learner_id === 'string' ? row.learner_id : null,
-      courseId: typeof row.course_id === 'string' ? row.course_id : null,
-      mentorId: typeof row.mentor_id === 'string' ? row.mentor_id : null,
-      status: row.status,
-      requestedAt: row.requested_at,
-      reviewedBy: typeof row.reviewed_by === 'string' ? row.reviewed_by : null,
-      reviewedAt: typeof row.reviewed_at === 'string' ? row.reviewed_at : null,
-      mentorFeedback: typeof row.mentor_feedback === 'string' ? row.mentor_feedback : null,
-      createdAt: row.created_at,
-    };
-  });
+  return data.map(parseCompletionRequest);
 }

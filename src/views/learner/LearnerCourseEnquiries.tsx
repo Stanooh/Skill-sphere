@@ -12,8 +12,9 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import { getCourseCompletionRequest } from '@/services/courseMilestoneService';
 import { getLearnerCourseEnrollments, getLearnerCourseEnquiries } from '@/services/courseService';
-import type { CourseEnrollment, CourseEnquiry } from '@/types';
+import type { CourseCompletionRequest, CourseEnrollment, CourseEnquiry } from '@/types';
 
 function statusLabel(enquiry: CourseEnquiry): { label: string; variant: 'amber' | 'green' | 'gray' } {
   if (enquiry.status === 'accepted') return { label: 'Officially enrolled', variant: 'green' };
@@ -32,8 +33,12 @@ export function LearnerCourseEnquiriesPage() {
   const { user } = useAuth();
   const { show } = useToast();
   const searchParams = useSearchParams();
+  const completionRequestId = searchParams.get('completionRequestId');
+  const requestedEnrollmentId = searchParams.get('enrollmentId');
   const [enquiries, setEnquiries] = useState<CourseEnquiry[]>([]);
   const [enrollments, setEnrollments] = useState<CourseEnrollment[]>([]);
+  const [completionFocus, setCompletionFocus] = useState<CourseCompletionRequest | null>(null);
+  const [focusedEnrollmentId, setFocusedEnrollmentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -46,15 +51,26 @@ export function LearnerCourseEnquiriesPage() {
         getLearnerCourseEnquiries(user.id),
         getLearnerCourseEnrollments(user.id),
       ]);
+      const requestedCompletion = completionRequestId
+        ? await getCourseCompletionRequest(completionRequestId)
+        : null;
+      const ownedCompletion = requestedCompletion?.learnerId === user.id ? requestedCompletion : null;
+      const targetEnrollmentId = ownedCompletion?.enrollmentId ?? requestedEnrollmentId;
       setEnquiries(nextEnquiries);
       setEnrollments(nextEnrollments);
+      setCompletionFocus(ownedCompletion);
+      setFocusedEnrollmentId(
+        targetEnrollmentId && nextEnrollments.some((enrollment) => enrollment.id === targetEnrollmentId)
+          ? targetEnrollmentId
+          : null,
+      );
     } catch (error) {
       setLoadError(true);
       show(error instanceof Error ? error.message : 'Could not load your course enquiries.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [show, user]);
+  }, [completionRequestId, requestedEnrollmentId, show, user]);
 
   useEffect(() => {
     let active = true;
@@ -66,6 +82,14 @@ export function LearnerCourseEnquiriesPage() {
       active = false;
     };
   }, [loadEnquiries]);
+
+  useEffect(() => {
+    if (loading || !focusedEnrollmentId) return;
+    const targetId = completionFocus?.status === 'rejected'
+      ? `enrollment-milestones-${focusedEnrollmentId}`
+      : `enrollment-completion-${focusedEnrollmentId}`;
+    document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [completionFocus?.id, completionFocus?.status, focusedEnrollmentId, loading]);
 
   if (!user) return null;
 
@@ -112,7 +136,15 @@ export function LearnerCourseEnquiriesPage() {
             ) : (
               enrollments.map((enrollment) => {
                 const status = enrollmentStatus(enrollment);
-                const highlighted = searchParams.get('enrollmentId') === enrollment.id;
+                const highlighted = focusedEnrollmentId === enrollment.id;
+                const rejectedFeedback = completionFocus?.status === 'rejected'
+                  && completionFocus.enrollmentId === enrollment.id
+                  && completionFocus.mentorFeedback
+                  ? {
+                    feedback: completionFocus.mentorFeedback,
+                    reviewedAt: completionFocus.reviewedAt,
+                  }
+                  : undefined;
                 return (
                   <article
                     key={enrollment.id}
@@ -154,7 +186,11 @@ export function LearnerCourseEnquiriesPage() {
                         </Link>
                       )}
                     </div>
-                    <EnrollmentMilestones enrollment={enrollment} viewerRole="learner" />
+                    <EnrollmentMilestones
+                      enrollment={enrollment}
+                      viewerRole="learner"
+                      completionFeedback={rejectedFeedback}
+                    />
                     <CourseCompletionPanel enrollment={enrollment} viewerRole="learner" />
                   </article>
                 );

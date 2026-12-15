@@ -17,6 +17,10 @@ import type { CourseEnrollment, CourseMilestoneStatus, EnrollmentMilestone } fro
 interface EnrollmentMilestonesProps {
   enrollment: CourseEnrollment;
   viewerRole: 'learner' | 'mentor';
+  completionFeedback?: {
+    feedback: string;
+    reviewedAt: string | null;
+  };
 }
 
 function milestoneStatus(status: CourseMilestoneStatus): { label: string; variant: 'gray' | 'brand' | 'amber' | 'green' } {
@@ -36,7 +40,11 @@ function requiredProgress(milestones: EnrollmentMilestone[]): number {
   return Math.round((required.filter((milestone) => milestone.status === 'approved').length / required.length) * 100);
 }
 
-export function EnrollmentMilestones({ enrollment, viewerRole }: EnrollmentMilestonesProps) {
+export function EnrollmentMilestones({
+  enrollment,
+  viewerRole,
+  completionFeedback,
+}: EnrollmentMilestonesProps) {
   const { show } = useToast();
   const [milestones, setMilestones] = useState<EnrollmentMilestone[]>([]);
   const [loading, setLoading] = useState(true);
@@ -153,7 +161,12 @@ export function EnrollmentMilestones({ enrollment, viewerRole }: EnrollmentMiles
 
   if (loading) {
     return (
-      <div className="flex min-h-24 items-center justify-center gap-3 text-sm text-ink-300" role="status">
+      <div
+        id={`enrollment-milestones-${enrollment.id}`}
+        tabIndex={-1}
+        className="scroll-mt-24 flex min-h-24 items-center justify-center gap-3 text-sm text-ink-300"
+        role="status"
+      >
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
         Loading milestone progress…
       </div>
@@ -162,7 +175,12 @@ export function EnrollmentMilestones({ enrollment, viewerRole }: EnrollmentMiles
 
   if (loadError) {
     return (
-      <div className="space-y-2 rounded-xl border border-ink-200 p-4" role="alert">
+      <div
+        id={`enrollment-milestones-${enrollment.id}`}
+        tabIndex={-1}
+        className="scroll-mt-24 space-y-2 rounded-xl border border-ink-200 p-4"
+        role="alert"
+      >
         <p className="text-sm text-ink-400">Milestone progress could not be loaded.</p>
         <Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>
       </div>
@@ -171,7 +189,11 @@ export function EnrollmentMilestones({ enrollment, viewerRole }: EnrollmentMiles
 
   if (milestones.length === 0) {
     return (
-      <div className="rounded-xl border border-ink-200 p-4">
+      <div
+        id={`enrollment-milestones-${enrollment.id}`}
+        tabIndex={-1}
+        className="scroll-mt-24 rounded-xl border border-ink-200 p-4"
+      >
         <p className="text-sm font-semibold text-ink-300">Milestone plan not available yet</p>
         <p className="mt-1 text-sm leading-6 text-ink-400">
           The mentor will add the course learning activities. This progress view does not represent course completion approval.
@@ -181,7 +203,12 @@ export function EnrollmentMilestones({ enrollment, viewerRole }: EnrollmentMiles
   }
 
   return (
-    <section className="space-y-4 border-t border-ink-100 pt-4" aria-label="Course milestone progress">
+    <section
+      id={`enrollment-milestones-${enrollment.id}`}
+      tabIndex={-1}
+      className="scroll-mt-24 space-y-4 border-t border-ink-100 pt-4"
+      aria-label="Course milestone progress"
+    >
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-semibold text-ink">Learning milestones</h3>
@@ -201,6 +228,22 @@ export function EnrollmentMilestones({ enrollment, viewerRole }: EnrollmentMiles
           Progress is based on mentor-approved required milestones. It is not course completion approval or certificate eligibility.
         </p>
       </div>
+
+      {completionFeedback && (
+        <div className="space-y-2 rounded-xl border border-rose-800 bg-rose-950/25 p-4" role="note">
+          <p className="font-semibold text-rose-200">Final completion review feedback</p>
+          <p className="whitespace-pre-line text-sm leading-6 text-ink-200">{completionFeedback.feedback}</p>
+          {completionFeedback.reviewedAt && (
+            <p className="text-xs text-ink-400">
+              Reviewed {new Date(completionFeedback.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+            </p>
+          )}
+          <p className="text-xs leading-5 text-ink-400">
+            This feedback is for final course completion and is not linked to a specific milestone. Any milestone returned
+            for revision has its own status and feedback below.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-3">
         {milestones.map((milestone) => {
