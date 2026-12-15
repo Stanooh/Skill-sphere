@@ -400,31 +400,47 @@ export async function requestCourseCompletion(enrollmentId: string): Promise<str
 export async function approveCourseCompletion(
   requestId: string,
   mentorNotes?: string,
-): Promise<string> {
+): Promise<{ completionId: string; notificationSent: boolean }> {
   const { data, error } = await createClient().rpc('approve_course_completion', {
     p_request_id: requestId,
     p_mentor_notes: mentorNotes?.trim() || null,
   });
   if (error) throw new Error(getErrorMessage(error, 'Could not approve course completion.'));
-  if (typeof data !== 'string') {
-    throw new Error('Could not confirm the course completion approval. Refresh and try again.');
+  if (
+    !isRecord(data)
+    || typeof data.completion_id !== 'string'
+    || typeof data.notification_sent !== 'boolean'
+  ) {
+    throw new Error('Could not confirm the approval result. Refresh the completion status before retrying.');
   }
-  return data;
+  return {
+    completionId: data.completion_id,
+    notificationSent: data.notification_sent,
+  };
 }
 
 export async function rejectCourseCompletion(
   requestId: string,
   feedback: string,
-): Promise<void> {
+): Promise<{ notificationSent: boolean }> {
   const trimmedFeedback = feedback.trim();
   if (trimmedFeedback.length < 20 || trimmedFeedback.length > 4000) {
     throw new Error('Provide rejection feedback of 20 to 4,000 characters.');
   }
-  const { error } = await createClient().rpc('reject_course_completion', {
+  const { data, error } = await createClient().rpc('reject_course_completion', {
     p_request_id: requestId,
     p_feedback: trimmedFeedback,
   });
   if (error) throw new Error(getErrorMessage(error, 'Could not reject course completion.'));
+  if (
+    !isRecord(data)
+    || data.request_id !== requestId
+    || data.status !== 'rejected'
+    || typeof data.notification_sent !== 'boolean'
+  ) {
+    throw new Error('Could not confirm the rejection result. Refresh the completion history before retrying.');
+  }
+  return { notificationSent: data.notification_sent };
 }
 
 export async function getEnrollmentCompletionRequests(

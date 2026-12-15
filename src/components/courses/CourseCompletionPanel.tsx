@@ -87,9 +87,14 @@ export function CourseCompletionPanel({
     if (!pendingRequest) return;
     setBusy(true);
     try {
-      await approveCourseCompletion(pendingRequest.id, mentorNotes);
+      const result = await approveCourseCompletion(pendingRequest.id, mentorNotes);
       setMentorNotes('');
-      show('Course completion approved.', 'success');
+      show(
+        result.notificationSent
+          ? 'Course completion approved.'
+          : 'Course completion approved and recorded, but the learner notification could not be delivered. Please notify them directly.',
+        result.notificationSent ? 'success' : 'error',
+      );
       await load();
     } catch (error) {
       show(error instanceof Error ? error.message : 'Could not approve course completion.', 'error');
@@ -102,9 +107,14 @@ export function CourseCompletionPanel({
     if (!pendingRequest) return;
     setBusy(true);
     try {
-      await rejectCourseCompletion(pendingRequest.id, rejectionFeedback);
+      const result = await rejectCourseCompletion(pendingRequest.id, rejectionFeedback);
       setRejectionFeedback('');
-      show('Completion review rejected and feedback sent to the learner.', 'success');
+      show(
+        result.notificationSent
+          ? 'Completion review rejected and feedback sent to the learner.'
+          : 'Completion review rejected and recorded, but the learner notification could not be delivered. Please notify them directly.',
+        result.notificationSent ? 'success' : 'error',
+      );
       await load();
     } catch (error) {
       show(error instanceof Error ? error.message : 'Could not reject course completion.', 'error');
