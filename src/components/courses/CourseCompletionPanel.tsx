@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, ChevronDown, Clock3, RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { CourseCompletionResubmissionDialog } from '@/components/courses/CourseCompletionResubmissionDialog';
 import { useToast } from '@/context/ToastContext';
 import {
   assignCourseCompletionMilestoneRevision,
@@ -17,6 +19,7 @@ import {
   rejectCourseCompletion,
   requestCourseCompletion,
 } from '@/services/courseMilestoneService';
+import type { CourseCompletionResubmissionResult } from '@/services/courseMilestoneService';
 import type {
   CourseCompletionEligibility,
   CourseCompletionMilestoneRevision,
@@ -35,13 +38,17 @@ export function CourseCompletionPanel({
   viewerRole,
 }: CourseCompletionPanelProps) {
   const { show } = useToast();
+  const searchParams = useSearchParams();
+  const requestedCompletionId = searchParams.get('completionRequestId');
   const [eligibility, setEligibility] = useState<CourseCompletionEligibility | null>(null);
   const [history, setHistory] = useState<CourseCompletionRequest[]>([]);
+  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
   const [milestoneOptions, setMilestoneOptions] = useState<EnrollmentMilestoneOption[]>([]);
   const [revisionAssignments, setRevisionAssignments] = useState<CourseCompletionMilestoneRevision[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [resubmissionOpen, setResubmissionOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mentorNotes, setMentorNotes] = useState('');
   const [rejectionFeedback, setRejectionFeedback] = useState('');
@@ -51,24 +58,31 @@ export function CourseCompletionPanel({
 
   const load = useCallback(async () => {
     setLoading(true);
-    setLoadError(false);
+    setLoadError(null);
+    setHistoryNotice(null);
     try {
       const [nextEligibility, nextHistory, nextMilestoneOptions] = await Promise.all([
         getCourseCompletionEligibility(enrollment.id),
         getEnrollmentCompletionRequests(enrollment.id),
         getEnrollmentMilestoneOptions(enrollment.id),
       ]);
-      const rejectedRequestIds = nextHistory
+      const rejectedRequestIds = nextHistory.requests
         .filter((request) => request.status === 'rejected')
         .map((request) => request.id);
       const nextRevisionAssignments = await getCourseCompletionMilestoneRevisions(rejectedRequestIds);
       setEligibility(nextEligibility);
-      setHistory(nextHistory);
+      setHistory(nextHistory.requests);
+      setHistoryNotice(
+        nextHistory.resubmissionFieldsAvailable
+          ? null
+          : 'Completion history loaded, but this database does not include learner-response and resubmission-link fields. Apply 20261216000500_course_completion_resubmissions.sql to enable those details.',
+      );
       setMilestoneOptions(nextMilestoneOptions);
       setRevisionAssignments(nextRevisionAssignments);
     } catch (error) {
-      setLoadError(true);
-      show(error instanceof Error ? error.message : 'Could not load course completion status.', 'error');
+      const message = error instanceof Error ? error.message : 'Could not load course completion status.';
+      setLoadError(message);
+      show(message, 'error');
     } finally {
       setLoading(false);
     }
@@ -84,6 +98,19 @@ export function CourseCompletionPanel({
       active = false;
     };
   }, [load]);
+
+  useEffect(() => {
+    if (
+      viewerRole !== 'mentor'
+      || !requestedCompletionId
+      || loading
+      || !history.some((request) => request.id === requestedCompletionId)
+    ) {
+      return;
+    }
+    document.getElementById(`enrollment-completion-${enrollment.id}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [enrollment.id, history, loading, requestedCompletionId, viewerRole]);
 
   const handleRequest = async () => {
     if (!eligibility?.eligible) return;
@@ -104,6 +131,22 @@ export function CourseCompletionPanel({
     ?? (eligibility?.pendingRequestId
       ? history.find((request) => request.id === eligibility.pendingRequestId)
       : undefined);
+  const previousRequestForPending = pendingRequest?.resubmitsRequestId
+    ? history.find((request) => request.id === pendingRequest.resubmitsRequestId)
+    : undefined;
+
+  const handleResubmitted = async (
+    result: CourseCompletionResubmissionResult,
+  ) => {
+    setResubmissionOpen(false);
+    show(
+      result.notificationSent
+        ? 'Completion review resubmitted. Your updated request is awaiting your mentor’s review.'
+        : 'Your completion review was resubmitted, but the mentor notification could not be delivered. Please contact your mentor directly.',
+      result.notificationSent ? 'success' : 'error',
+    );
+    await load();
+  };
 
   const handleApprove = async () => {
     if (!pendingRequest) return;
@@ -212,7 +255,7 @@ export function CourseCompletionPanel({
         }`}
         role="alert"
       >
-        <p className="text-sm text-ink-400">Course completion status could not be loaded.</p>
+        <p className="break-words text-sm text-ink-300">{loadError}</p>
         <Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>
       </div>
     );
@@ -224,6 +267,7 @@ export function CourseCompletionPanel({
   const latest = history[0];
   const latestRejected = latest?.status === 'rejected'
     && !pendingRequest
+    && !eligibility.hasPendingRequest
     && !eligibility.completionApproved;
   const latestRevisions = latest
     ? revisionAssignments.filter((revision) => revision.completionRequestId === latest.id)
@@ -238,6 +282,21 @@ export function CourseCompletionPanel({
   );
   const milestoneTitle = (milestoneId: string) =>
     milestoneOptions.find((milestone) => milestone.id === milestoneId)?.title ?? 'Course milestone';
+  const canResubmit = eligibility.eligible
+    && enrollment.status === 'active'
+    && !eligibility.hasPendingRequest
+    && !eligibility.completionApproved;
+  const resubmissionBlockedReason = enrollment.status !== 'active'
+    ? 'Only an active course enrolment can be resubmitted for completion review.'
+    : eligibility.completionApproved
+      ? 'This course already has an approved completion.'
+      : eligibility.hasPendingRequest
+        ? 'A completion review is already awaiting mentor review.'
+        : eligibility.requiredMilestoneCount === 0
+          ? 'Your mentor must configure at least one required milestone before a completion review can be resubmitted.'
+          : outstanding > 0
+            ? `Complete the ${outstanding} outstanding required ${outstanding === 1 ? 'milestone' : 'milestones'} and wait for mentor approval before resubmitting.`
+            : 'Completion eligibility is being refreshed. Refresh the course completion status before submitting.';
 
   return (
     <section
@@ -338,10 +397,31 @@ export function CourseCompletionPanel({
             <div className="flex items-start gap-3 rounded-lg bg-amber-950/25 p-4">
               <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
               <div>
-                <p className="font-semibold text-amber-200">Your completion review is awaiting mentor review</p>
-                <p className="mt-1 text-sm text-ink-400">
-                  Requested {new Date(pendingRequest.requestedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                <p className="font-semibold text-amber-200">
+                  {pendingRequest.resubmitsRequestId
+                    ? 'Completion review resubmitted'
+                    : 'Your completion review is awaiting mentor review'}
                 </p>
+                <p className="mt-1 text-sm text-ink-400">
+                  {pendingRequest.resubmitsRequestId
+                    ? 'Your updated completion review has been submitted successfully and is awaiting your mentor’s review. '
+                    : 'Your completion review is awaiting your mentor’s review. '}
+                  {pendingRequest.resubmitsRequestId ? 'Submitted' : 'Requested'}{' '}
+                  {new Date(pendingRequest.requestedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}.
+                </p>
+                {pendingRequest.learnerResponse && (
+                  <div className="mt-3 border-l-2 border-brand-500/70 pl-3">
+                    <p className="text-xs font-semibold text-ink-300">Your response to the mentor</p>
+                    <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-ink">
+                      {pendingRequest.learnerResponse}
+                    </p>
+                  </div>
+                )}
+                {previousRequestForPending && (
+                  <p className="mt-2 text-sm text-ink-400">
+                    The previous rejection remains in completion request history below.
+                  </p>
+                )}
               </div>
             </div>
           ) : latestRejected ? (
@@ -388,20 +468,17 @@ export function CourseCompletionPanel({
                 </p>
               )}
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                <Link
-                  href={`/learner/course-enquiries?enrollmentId=${encodeURIComponent(enrollment.id)}&completionRequestId=${encodeURIComponent(latest.id)}#${latestRevisions[0] ? `enrollment-milestone-${encodeURIComponent(latestRevisions[0].enrollmentMilestoneId)}` : `enrollment-milestones-${encodeURIComponent(enrollment.id)}`}`}
+                <Button
+                  type="button"
+                  className="min-h-11 w-full sm:w-auto"
+                  onClick={() => setResubmissionOpen(true)}
                 >
-                  <Button className="min-h-11 w-full sm:w-auto">Address Feedback &amp; Resubmit</Button>
-                </Link>
+                  Address Feedback &amp; Resubmit
+                </Button>
                 {!latestRevisions.length && enrollment.conversationId && (
                   <Link href={`/learner/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}>
                     <Button className="w-full sm:w-auto" variant="secondary">Ask mentor to identify the milestone</Button>
                   </Link>
-                )}
-                {eligibility.eligible && enrollment.status === 'active' && (
-                  <Button variant="secondary" onClick={() => setConfirmOpen(true)}>
-                    Request Completion Review
-                  </Button>
                 )}
                 <Button
                   size="sm"
@@ -416,12 +493,12 @@ export function CourseCompletionPanel({
               <p className="text-sm leading-6 text-ink-400">
                 {eligibility.eligible
                   ? enrollment.status === 'active'
-                    ? 'Your required milestones remain approved. After reviewing the feedback, you can request another final review.'
+                    ? 'Your required milestones remain approved. Use Address Feedback & Resubmit to send your response and request another final review.'
                     : 'This enrolment is not active, so another completion request cannot be submitted.'
                   : eligibility.requiredMilestoneCount === 0
-                    ? 'Ask your mentor to add required milestones before requesting another final review.'
+                    ? 'Ask your mentor to add required milestones before resubmitting.'
                     : outstanding > 0
-                      ? 'Resubmit outstanding required work and wait for mentor approval before requesting another final review.'
+                      ? 'Resubmit outstanding required work and wait for mentor approval before resubmitting the completion request.'
                       : 'Eligibility is being refreshed. Use Refresh eligibility to check again.'}
               </p>
             </div>
@@ -447,6 +524,39 @@ export function CourseCompletionPanel({
               Requested {new Date(pendingRequest.requestedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
             </p>
           </div>
+          {pendingRequest.learnerResponse && (
+            <div className="rounded-lg border-l-2 border-brand-500 bg-ink-900/50 px-4 py-3">
+              <p className="text-sm font-semibold text-ink">Learner&apos;s response to your feedback</p>
+              <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-ink">
+                {pendingRequest.learnerResponse}
+              </p>
+            </div>
+          )}
+          {previousRequestForPending?.status === 'rejected' && (
+            <div className="rounded-lg border-l-2 border-amber-500/70 bg-ink-900/40 px-4 py-3">
+              <p className="text-sm font-semibold text-ink">
+                Previous rejection · {new Date(previousRequestForPending.reviewedAt ?? previousRequestForPending.requestedAt)
+                  .toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+              </p>
+              {previousRequestForPending.mentorFeedback && (
+                <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-ink-300">
+                  {previousRequestForPending.mentorFeedback}
+                </p>
+              )}
+              {revisionAssignments
+                .filter((revision) => revision.completionRequestId === previousRequestForPending.id)
+                .map((revision) => (
+                  <p key={revision.id} className="mt-2 text-sm text-amber-200">
+                    Assigned milestone: {milestoneTitle(revision.enrollmentMilestoneId)}
+                    {revision.revisionInstructions && (
+                      <span className="mt-1 block whitespace-pre-line text-ink-300">
+                        {revision.revisionInstructions}
+                      </span>
+                    )}
+                  </p>
+                ))}
+            </div>
+          )}
           <label className="block text-sm font-medium text-ink-300">
             Approval notes (optional)
             <textarea
@@ -581,7 +691,14 @@ export function CourseCompletionPanel({
         </div>
       )}
 
-      {history.length > 0 && (
+      {historyNotice && (
+        <p className="rounded-lg bg-amber-950/25 p-3 text-sm leading-6 text-amber-200" role="status">
+          {historyNotice}
+        </p>
+      )}
+      {history.length === 0 ? (
+        <p className="text-sm text-ink-400" role="status">No previous completion requests.</p>
+      ) : (
         <details className="group border-t border-ink-200 pt-3 text-sm">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 font-medium text-ink marker:hidden [&::-webkit-details-marker]:hidden">
             <span>Completion request history</span>
@@ -609,6 +726,21 @@ export function CourseCompletionPanel({
                 </div>
                 {request.mentorFeedback && (
                   <p className="whitespace-pre-line break-words text-sm leading-6 text-ink-300">{request.mentorFeedback}</p>
+                )}
+                {request.learnerResponse && (
+                  <div className="border-l-2 border-brand-500/70 pl-3">
+                    <p className="text-xs font-semibold text-ink-300">Learner&apos;s resubmission response</p>
+                    <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-ink-300">
+                      {request.learnerResponse}
+                    </p>
+                  </div>
+                )}
+                {request.resubmitsRequestId && history.find(
+                  (previous) => previous.id === request.resubmitsRequestId && previous.status === 'rejected',
+                ) && (
+                  <p className="text-xs text-ink-400">
+                    Resubmitted after a rejected completion request.
+                  </p>
                 )}
                 {revisionAssignments
                   .filter((revision) => revision.completionRequestId === request.id)
@@ -711,6 +843,19 @@ export function CourseCompletionPanel({
             </div>
           </div>
         </Modal>
+      )}
+
+      {viewerRole === 'learner' && latestRejected && latest && (
+        <CourseCompletionResubmissionDialog
+          open={resubmissionOpen}
+          enrollment={enrollment}
+          previousRequest={latest}
+          revisions={latestRevisions}
+          canSubmit={canResubmit}
+          blockedReason={canResubmit ? null : resubmissionBlockedReason}
+          onClose={() => setResubmissionOpen(false)}
+          onSubmitted={handleResubmitted}
+        />
       )}
     </section>
   );

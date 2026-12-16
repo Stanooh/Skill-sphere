@@ -308,6 +308,8 @@ export interface CourseCompletionRequest {
   reviewedBy: string | null;
   reviewedAt: string | null;
   mentorFeedback: string | null;
+  learnerResponse: string | null;
+  resubmitsRequestId: string | null;
   createdAt: string;
 }
 

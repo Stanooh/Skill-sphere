@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -19,6 +19,8 @@ const sizeClasses = {
 };
 
 export function Modal({ open, onClose, title, children, size = 'md' }: ModalProps) {
+  const titleId = useId();
+
   useEffect(() => {
     if (open) {
       document.body.style.overflow = 'hidden';
@@ -31,10 +33,17 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-3 sm:p-4">
       <div className="absolute inset-0 bg-ink-900/40 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl bg-ink-800 shadow-card-hover ${sizeClasses[size]}`}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : 'Dialog'}
+        tabIndex={-1}
+        className={`relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-2xl bg-ink-800 shadow-card-hover ${sizeClasses[size]}`}
+      >
         {title && (
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-ink-200 px-4 py-3 sm:px-6 sm:py-4">
-            <h3 className="min-w-0 break-words text-lg font-semibold text-ink">{title}</h3>
+            <h3 id={titleId} className="min-w-0 break-words text-lg font-semibold text-ink">{title}</h3>
             <button
               type="button"
               onClick={onClose}

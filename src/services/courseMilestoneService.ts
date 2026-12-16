@@ -56,6 +56,47 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isMissingResubmissionFieldError(error: unknown): boolean {
+  if (!isRecord(error) || typeof error.message !== 'string') return false;
+  const message = error.message.toLowerCase();
+  const missingColumn = /(?:does not exist|could not find|not found|schema cache)/.test(message);
+  return missingColumn
+    && (message.includes('learner_response') || message.includes('resubmits_request_id'))
+    && (error.code === '42703' || error.code === 'PGRST204' || /column|field/.test(message));
+}
+
+function isMissingResubmissionFunctionError(error: unknown): boolean {
+  if (!isRecord(error) || typeof error.message !== 'string') return false;
+  return (error.code === 'PGRST202' || error.code === '42883')
+    && error.message.toLowerCase().includes('resubmit_course_completion');
+}
+
+function completionHistoryErrorMessage(error: unknown, identifier: 'enrolment' | 'request'): string {
+  const code = isRecord(error) && typeof error.code === 'string' ? error.code : '';
+  const message = isRecord(error) && typeof error.message === 'string' ? error.message.toLowerCase() : '';
+
+  if (code === 'PGRST301' || code === 'session_not_found' || (isRecord(error) && error.name === 'AuthSessionMissingError')) {
+    return 'Your session has expired. Please sign in again.';
+  }
+  if (code === '42501' || /permission denied|row-level security/.test(message)) {
+    return 'You do not have permission to view this completion history.';
+  }
+  if (code === '22P02') {
+    return `The ${identifier} identifier is invalid. Refresh the page and try again.`;
+  }
+  if (code === '42P01' || code === 'PGRST205' || code === '42703' || code === 'PGRST204') {
+    return 'The completion history database structure is incomplete. Verify the course completion migrations before retrying.';
+  }
+  return getErrorMessage(error, 'Could not load course completion history. Please try again.');
+}
+
+function logCompletionHistoryError(operation: string, error: unknown): void {
+  const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'unknown';
+  console.error(`[course-completion-history] ${operation} failed`, { code });
+}
+
 function parseTemplate(value: unknown): DbMilestoneTemplate {
   if (
     !isRecord(value)
@@ -431,6 +472,47 @@ export async function requestCourseCompletion(enrollmentId: string): Promise<str
   return data;
 }
 
+export interface CourseCompletionResubmissionResult {
+  requestId: string;
+  requestedAt: string;
+  notificationSent: boolean;
+}
+
+export async function resubmitCourseCompletion(
+  previousRequestId: string,
+  learnerResponse: string,
+): Promise<CourseCompletionResubmissionResult> {
+  const trimmedResponse = learnerResponse.trim();
+  if (trimmedResponse.length < 20 || trimmedResponse.length > 4000) {
+    throw new Error('Explain how you addressed the mentor feedback in 20 to 4,000 characters.');
+  }
+
+  const { data, error } = await createClient().rpc('resubmit_course_completion', {
+    p_previous_request_id: previousRequestId,
+    p_learner_response: trimmedResponse,
+  });
+  if (error) {
+    if (isMissingResubmissionFunctionError(error)) {
+      throw new Error('Completion resubmissions are not enabled in the database yet. Apply 20261216000500_course_completion_resubmissions.sql before retrying.');
+    }
+    throw new Error(getErrorMessage(error, 'Could not resubmit course completion for review.'));
+  }
+  if (
+    !isRecord(data)
+    || typeof data.request_id !== 'string'
+    || data.status !== 'pending_review'
+    || typeof data.requested_at !== 'string'
+    || typeof data.notification_sent !== 'boolean'
+  ) {
+    throw new Error('Could not confirm your completion resubmission. Refresh the completion history before retrying.');
+  }
+  return {
+    requestId: data.request_id,
+    requestedAt: data.requested_at,
+    notificationSent: data.notification_sent,
+  };
+}
+
 export async function approveCourseCompletion(
   requestId: string,
   mentorNotes?: string,
@@ -548,8 +630,14 @@ function parseCompletionRequest(row: unknown): CourseCompletionRequest {
     || !isCompletionStatus(row.status)
     || typeof row.requested_at !== 'string'
     || typeof row.created_at !== 'string'
+    || (row.learner_response !== undefined
+      && typeof row.learner_response !== 'string'
+      && row.learner_response !== null)
+    || (row.resubmits_request_id !== undefined
+      && typeof row.resubmits_request_id !== 'string'
+      && row.resubmits_request_id !== null)
   ) {
-    throw new Error('Could not read course completion history. Refresh and try again.');
+    throw new Error('The completion history response is missing expected database fields. Verify the course completion migrations.');
   }
   return {
     id: row.id,
@@ -562,33 +650,81 @@ function parseCompletionRequest(row: unknown): CourseCompletionRequest {
     reviewedBy: typeof row.reviewed_by === 'string' ? row.reviewed_by : null,
     reviewedAt: typeof row.reviewed_at === 'string' ? row.reviewed_at : null,
     mentorFeedback: typeof row.mentor_feedback === 'string' ? row.mentor_feedback : null,
+    learnerResponse: typeof row.learner_response === 'string' ? row.learner_response : null,
+    resubmitsRequestId: typeof row.resubmits_request_id === 'string' ? row.resubmits_request_id : null,
     createdAt: row.created_at,
   };
 }
 
-const COMPLETION_REQUEST_FIELDS = 'id,enrollment_id,learner_id,course_id,mentor_id,status,requested_at,reviewed_by,reviewed_at,mentor_feedback,created_at';
+const LEGACY_COMPLETION_REQUEST_FIELDS = 'id,enrollment_id,learner_id,course_id,mentor_id,status,requested_at,reviewed_by,reviewed_at,mentor_feedback,created_at';
+const COMPLETION_REQUEST_FIELDS = `${LEGACY_COMPLETION_REQUEST_FIELDS},learner_response,resubmits_request_id`;
 
 export async function getCourseCompletionRequest(
   requestId: string,
 ): Promise<CourseCompletionRequest | null> {
-  const { data, error } = await createClient()
+  if (!UUID_PATTERN.test(requestId)) {
+    throw new Error('The completion request identifier is invalid. Refresh the page and try again.');
+  }
+
+  const supabase = createClient();
+  const loadRequest = (fields: string) => supabase
     .from('course_completion_requests')
-    .select(COMPLETION_REQUEST_FIELDS)
+    .select(fields)
     .eq('id', requestId)
     .maybeSingle();
-  if (error) throw new Error(getErrorMessage(error, 'Could not load this completion request.'));
+  let result = await loadRequest(COMPLETION_REQUEST_FIELDS);
+  if (result.error && isMissingResubmissionFieldError(result.error)) {
+    console.warn('[course-completion-history] Resubmission columns unavailable; retrying with legacy fields.', {
+      code: result.error.code,
+    });
+    result = await loadRequest(LEGACY_COMPLETION_REQUEST_FIELDS);
+  }
+  if (result.error) {
+    logCompletionHistoryError('load request', result.error);
+    throw new Error(completionHistoryErrorMessage(result.error, 'request'));
+  }
+  const { data } = result;
   return data ? parseCompletionRequest(data) : null;
+}
+
+export interface CourseCompletionHistoryResult {
+  requests: CourseCompletionRequest[];
+  resubmissionFieldsAvailable: boolean;
 }
 
 export async function getEnrollmentCompletionRequests(
   enrollmentId: string,
-): Promise<CourseCompletionRequest[]> {
-  const { data, error } = await createClient()
+): Promise<CourseCompletionHistoryResult> {
+  if (!UUID_PATTERN.test(enrollmentId)) {
+    throw new Error('The enrolment identifier is invalid. Refresh the page and try again.');
+  }
+
+  const supabase = createClient();
+  const loadHistory = (fields: string) => supabase
     .from('course_completion_requests')
-    .select(COMPLETION_REQUEST_FIELDS)
+    .select(fields)
     .eq('enrollment_id', enrollmentId)
-    .order('requested_at', { ascending: false });
-  if (error) throw new Error(getErrorMessage(error, 'Could not load course completion history.'));
-  if (!Array.isArray(data)) throw new Error('Could not read course completion history. Refresh and try again.');
-  return data.map(parseCompletionRequest);
+    .order('requested_at', { ascending: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false });
+  let result = await loadHistory(COMPLETION_REQUEST_FIELDS);
+  let resubmissionFieldsAvailable = true;
+  if (result.error && isMissingResubmissionFieldError(result.error)) {
+    console.warn('[course-completion-history] Resubmission columns unavailable; retrying with legacy fields.', {
+      code: result.error.code,
+    });
+    result = await loadHistory(LEGACY_COMPLETION_REQUEST_FIELDS);
+    resubmissionFieldsAvailable = false;
+  }
+  if (result.error) {
+    logCompletionHistoryError('load enrolment history', result.error);
+    throw new Error(completionHistoryErrorMessage(result.error, 'enrolment'));
+  }
+  if (!Array.isArray(result.data)) {
+    throw new Error('The completion history query returned an invalid response. Refresh and try again.');
+  }
+  return {
+    requests: result.data.map(parseCompletionRequest),
+    resubmissionFieldsAvailable,
+  };
 }
