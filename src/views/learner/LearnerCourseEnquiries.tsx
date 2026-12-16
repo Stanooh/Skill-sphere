@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { BookOpen, BookOpenCheck, MessageSquareText } from 'lucide-react';
+import { type ReactNode } from 'react';
+import { ArrowRight, BookOpen, BookOpenCheck, MessageSquareText } from 'lucide-react';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { EnrollmentMilestones } from '@/components/courses/EnrollmentMilestones';
 import { CourseCompletionPanel } from '@/components/courses/CourseCompletionPanel';
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui';
@@ -24,17 +26,44 @@ import type {
   CourseEnquiry,
 } from '@/types';
 
-function statusLabel(enquiry: CourseEnquiry): { label: string; variant: 'amber' | 'green' | 'gray' } {
-  if (enquiry.status === 'accepted') return { label: 'Officially enrolled', variant: 'green' };
-  if (enquiry.status === 'responded') return { label: 'Mentor responded', variant: 'green' };
+function statusLabel(enquiry: CourseEnquiry): { label: string; variant: 'brand' | 'amber' | 'green' | 'gray' } {
+  if (enquiry.status === 'accepted') return { label: 'Accepted · enrolled', variant: 'green' };
+  if (enquiry.status === 'responded') return { label: 'Mentor responded', variant: 'brand' };
   if (enquiry.status === 'closed') return { label: 'Closed', variant: 'gray' };
-  return { label: 'Awaiting response', variant: 'amber' };
+  return { label: 'New · awaiting response', variant: 'amber' };
 }
 
 function enrollmentStatus(enrollment: CourseEnrollment): { label: string; variant: 'brand' | 'green' | 'gray' } {
   if (enrollment.status === 'completed') return { label: 'Completed', variant: 'brand' };
   if (enrollment.status === 'cancelled') return { label: 'Cancelled', variant: 'gray' };
   return { label: 'Active', variant: 'green' };
+}
+
+function SummaryCard({
+  label,
+  value,
+  detail,
+  icon,
+}: {
+  label: string;
+  value: number;
+  detail: string;
+  icon: ReactNode;
+}) {
+  return (
+    <Card className="h-full">
+      <CardContent className="flex items-center justify-between gap-3 pt-4 sm:pt-5">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-ink-400">{label}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-300">{detail}</p>
+        </div>
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-800">
+          {icon}
+        </span>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function LearnerCourseEnquiriesPage() {
@@ -144,20 +173,54 @@ export function LearnerCourseEnquiriesPage() {
 
   if (!user) return null;
 
+  const activeCourseCount = enrollments.filter((enrollment) => enrollment.status === 'active').length;
+  const newEnquiryCount = enquiries.filter((enquiry) => enquiry.status === 'new').length;
+  const respondedEnquiryCount = enquiries.filter((enquiry) => enquiry.status === 'responded').length;
+
   return (
-    <DashboardLayout>
-      <PageHeader
-        title="My Courses & Enquiries"
-        description="Official enrolments are created only after a mentor accepts your course enquiry."
-      />
+    <DashboardLayout variant="learner-dashboard">
+      <div className="space-y-8">
+        <header className="space-y-5">
+          <PageHeader
+            title="My Courses & Enquiries"
+            description="Follow your learning progress, review mentor feedback, and keep track of your course conversations."
+            action={(
+              <Link href="/mentors" className="btn-primary min-h-11 w-full sm:w-auto">
+                Explore mentors <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            )}
+          />
+          {!loading && !loadError && (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <SummaryCard
+                label="Active courses"
+                value={activeCourseCount}
+                detail="Courses you are currently learning"
+                icon={<BookOpenCheck className="h-5 w-5" aria-hidden="true" />}
+              />
+              <SummaryCard
+                label="New enquiries"
+                value={newEnquiryCount}
+                detail="Waiting for a mentor response"
+                icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
+              />
+              <SummaryCard
+                label="Mentor responses"
+                value={respondedEnquiryCount}
+                detail="Enquiries with a response to review"
+                icon={<MessageSquareText className="h-5 w-5" aria-hidden="true" />}
+              />
+            </div>
+          )}
+        </header>
       {completionRequestId && completionFeedbackLoading && (
-        <div className="card mb-4 flex items-center gap-3 p-4 text-sm text-ink-400" role="status">
+        <div className="card flex items-center gap-3 p-4 text-sm text-ink-400" role="status">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
           Loading completion feedback…
         </div>
       )}
       {completionFeedbackError && (
-        <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 border border-rose-800 p-4" role="alert">
+        <div className="card flex flex-wrap items-center justify-between gap-3 border border-rose-800 p-4" role="alert">
           <p className="text-sm text-rose-200">{completionFeedbackError}</p>
           <Button size="sm" variant="secondary" onClick={() => void loadCompletionFeedback(enrollments)}>
             Retry feedback
@@ -174,34 +237,34 @@ export function LearnerCourseEnquiriesPage() {
           <p className="text-sm text-ink-400">Your course enquiries could not be loaded.</p>
           <Button variant="secondary" onClick={() => void loadEnquiries()}>Try again</Button>
         </div>
-      ) : enquiries.length === 0 && enrollments.length === 0 ? (
-        <div className="card">
-          <EmptyState
-            icon={<BookOpen className="h-6 w-6" />}
-            title="No course enquiries yet"
-            description="Visit a mentor’s public profile to explore their courses and ask about an offering that interests you."
-            action={<Link href="/mentors"><Button>Explore mentors</Button></Link>}
-          />
-        </div>
       ) : (
-        <div className="space-y-8">
+        <>
           <section aria-labelledby="learner-enrollments-heading" className="space-y-4">
-            <div>
-              <h2 id="learner-enrollments-heading" className="text-xl font-semibold text-ink">Official course enrolments</h2>
-              <p className="mt-1 text-sm text-ink-400">These are courses your mentor has formally accepted you into.</p>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 id="learner-enrollments-heading" className="text-xl font-semibold tracking-tight text-ink">Your courses</h2>
+                <p className="mt-1 text-sm text-ink-400">Mentor-accepted courses and your learning progress.</p>
+              </div>
+              <Badge variant="outline">{enrollments.length} {enrollments.length === 1 ? 'course' : 'courses'}</Badge>
             </div>
             {enrollments.length === 0 ? (
-              <div className="card">
+              <Card>
                 <EmptyState
                   icon={<BookOpenCheck className="h-6 w-6" />}
-                  title="No official course enrolments yet"
-                  description="Pending enquiries do not count as enrolments. Your course will appear here after the mentor accepts it."
+                  title="No enrolled courses yet"
+                  description="When a mentor accepts one of your course enquiries, the course and its learning milestones will appear here."
+                  action={(
+                    <Link href="/mentors" className="btn-primary min-h-11">
+                      Find a mentor <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  )}
                 />
-              </div>
+              </Card>
             ) : (
               enrollments.map((enrollment) => {
                 const status = enrollmentStatus(enrollment);
                 const highlighted = focusedEnrollmentId === enrollment.id;
+                const sourceEnquiry = enquiries.find((enquiry) => enquiry.id === enrollment.sourceEnquiryId);
                 const rejectedFeedback = completionFocus?.status === 'rejected'
                   && completionFocus.enrollmentId === enrollment.id
                   && completionFocus.mentorFeedback
@@ -214,108 +277,148 @@ export function LearnerCourseEnquiriesPage() {
                   }
                   : undefined;
                 return (
-                  <article
+                  <Card
                     key={enrollment.id}
                     id={`enrollment-${enrollment.id}`}
-                    className={`card space-y-4 ${highlighted ? 'border-brand ring-1 ring-brand/40' : ''}`}
+                    className={highlighted ? 'border-brand-700 ring-1 ring-brand-800/50' : ''}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-ink-300">Official enrolment</p>
-                        <h3 className="mt-1 text-lg font-semibold text-ink">{enrollment.courseTitle}</h3>
-                        <p className="mt-1 text-sm text-ink-400">Mentor: {enrollment.mentorName}</p>
+                    <CardHeader className="flex flex-wrap items-start justify-between gap-4 border-b border-ink-200 bg-ink-100/35">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="brand">Course enrolment</Badge>
+                          {sourceEnquiry?.status === 'accepted' && (
+                            <span className="text-xs text-ink-300">Accepted enquiry</span>
+                          )}
+                        </div>
+                        <h3 className="mt-2 break-words text-xl font-semibold tracking-tight text-ink">{enrollment.courseTitle}</h3>
+                        <p className="mt-1 break-words text-sm text-ink-400">Mentor · {enrollment.mentorName}</p>
                         <p className="mt-1 text-xs text-ink-300">
                           Enrolled {new Date(enrollment.enrolledAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
                         </p>
                       </div>
-                      <Badge variant={status.variant}>{status.label}</Badge>
-                    </div>
-                    <div className="rounded-xl bg-ink-900/40 p-4">
-                      <p className="text-sm font-semibold text-ink-300">{enrollment.courseCategory} · {enrollment.courseDuration}</p>
-                      <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink-500">{enrollment.courseDescription}</p>
-                      <p className="mt-2 text-xs text-ink-400">
-                        Skills: {enrollment.courseSkills.join(', ') || 'Not specified'} · {enrollment.courseDeliveryMethod.replace('_', ' ')}
-                      </p>
-                      <p className="mt-1 text-xs text-ink-400">
-                        {enrollment.courseCurrency} {new Intl.NumberFormat('en-KE', { maximumFractionDigits: 2 }).format(enrollment.coursePriceAmount)}{enrollment.coursePricingType === 'hourly' ? '/hour' : ''}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2 border-t border-ink-100 pt-3">
+                      <Badge variant={status.variant} className="shrink-0">{status.label}</Badge>
+                    </CardHeader>
+                    <CardContent className="space-y-5 pt-4 sm:pt-5">
+                      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        {[
+                          ['Category', enrollment.courseCategory],
+                          ['Duration', enrollment.courseDuration],
+                          ['Format', enrollment.courseDeliveryMethod.replace('_', ' ')],
+                          [
+                            'Tuition',
+                            `${enrollment.courseCurrency} ${new Intl.NumberFormat('en-KE', { maximumFractionDigits: 2 }).format(enrollment.coursePriceAmount)}${enrollment.coursePricingType === 'hourly' ? '/hour' : ''}`,
+                          ],
+                        ].map(([label, value]) => (
+                          <div key={label} className="min-w-0 rounded-lg bg-ink-100/50 px-3 py-2.5">
+                            <dt className="text-xs font-medium text-ink-300">{label}</dt>
+                            <dd className="mt-1 break-words text-sm font-medium capitalize text-ink">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <div className="space-y-2">
+                        <p className="whitespace-pre-line break-words text-sm leading-6 text-ink-400">
+                          {enrollment.courseDescription}
+                        </p>
+                        <p className="break-words text-xs leading-5 text-ink-300">
+                          Skills · {enrollment.courseSkills.join(', ') || 'Not specified'}
+                        </p>
+                      </div>
+                    </CardContent>
+                    <CardFooter>
                       {enrollment.mentorId && (
                         <Link href={`/mentors/${encodeURIComponent(enrollment.mentorId)}`}>
-                          <Button size="sm" variant="secondary">View mentor profile</Button>
+                          <Button size="sm" variant="secondary" className="min-h-11">View mentor profile</Button>
                         </Link>
                       )}
                       {enrollment.conversationId && (
                         <Link href={`/learner/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}>
-                          <Button size="sm" variant="secondary" className="gap-1">
+                          <Button size="sm" variant="secondary" className="min-h-11 gap-1">
                             <MessageSquareText className="h-3.5 w-3.5" />Message mentor
                           </Button>
                         </Link>
                       )}
+                    </CardFooter>
+                    <div className="space-y-5 px-4 pb-4 sm:px-5 sm:pb-5">
+                      <EnrollmentMilestones
+                        enrollment={enrollment}
+                        viewerRole="learner"
+                        completionFeedback={rejectedFeedback}
+                      />
+                      <CourseCompletionPanel enrollment={enrollment} viewerRole="learner" />
                     </div>
-                    <EnrollmentMilestones
-                      enrollment={enrollment}
-                      viewerRole="learner"
-                      completionFeedback={rejectedFeedback}
-                    />
-                    <CourseCompletionPanel enrollment={enrollment} viewerRole="learner" />
-                  </article>
+                  </Card>
                 );
               })
             )}
           </section>
 
           <section aria-labelledby="learner-enquiries-heading" className="space-y-4">
-            <div>
-              <h2 id="learner-enquiries-heading" className="text-xl font-semibold text-ink">Course enquiries</h2>
-              <p className="mt-1 text-sm text-ink-400">Enquiries remain separate from official course enrolments.</p>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 id="learner-enquiries-heading" className="text-xl font-semibold tracking-tight text-ink">Course enquiries</h2>
+                <p className="mt-1 text-sm text-ink-400">Enquiries are conversations, not enrolments, until accepted by a mentor.</p>
+              </div>
+              <Badge variant="outline">{enquiries.length} {enquiries.length === 1 ? 'enquiry' : 'enquiries'}</Badge>
             </div>
-            {enquiries.filter((enquiry) => enquiry.status !== 'accepted').length === 0 ? (
-              <div className="card">
+            {enquiries.length === 0 ? (
+              <Card>
                 <EmptyState
                   icon={<BookOpen className="h-6 w-6" />}
-                  title="No pending or previous enquiries"
-                  description="Visit a mentor’s public profile to explore courses and ask about an offering."
-                  action={<Link href="/mentors"><Button>Explore mentors</Button></Link>}
+                  title="No course enquiries yet"
+                  description="Explore mentor profiles and ask about a course that fits your learning goals."
+                  action={(
+                    <Link href="/mentors" className="btn-primary min-h-11">
+                      Explore mentors <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  )}
                 />
-              </div>
-            ) : enquiries.filter((enquiry) => enquiry.status !== 'accepted').map((enquiry) => {
+              </Card>
+            ) : enquiries.map((enquiry) => {
             const status = statusLabel(enquiry);
             const highlighted = searchParams.get('enquiryId') === enquiry.id;
+            const acceptedEnrollment = enquiry.status === 'accepted'
+              ? enrollments.find((enrollment) => enrollment.sourceEnquiryId === enquiry.id)
+              : undefined;
             return (
-              <article
+              <Card
                 key={enquiry.id}
                 id={`enquiry-${enquiry.id}`}
-                className={`card space-y-4 ${highlighted ? 'border-brand ring-1 ring-brand/40' : ''}`}
+                className={highlighted ? 'border-brand-700 ring-1 ring-brand-800/50' : ''}
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wide text-ink-300">Course enquiry</p>
-                    <h2 className="mt-1 text-lg font-semibold text-ink">{enquiry.courseTitle}</h2>
+                    <h3 className="mt-1 break-words text-lg font-semibold text-ink">{enquiry.courseTitle}</h3>
                     <p className="mt-1 text-xs text-ink-300">
                       Sent {new Date(enquiry.createdAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
                     </p>
                   </div>
-                  <Badge variant={status.variant}>{status.label}</Badge>
-                </div>
-                {enquiry.message && (
-                  <div className="rounded-xl bg-ink-900/40 p-4">
-                    <p className="mb-1 text-xs font-semibold text-ink-300">Your message</p>
-                    <p className="whitespace-pre-line text-sm leading-6 text-ink-500">{enquiry.message}</p>
-                  </div>
-                )}
-                {enquiry.mentorResponse ? (
-                  <div className="rounded-xl border border-emerald-900/50 bg-emerald-950/30 p-4">
-                    <p className="mb-1 text-xs font-semibold text-emerald-300">Mentor response</p>
-                    <p className="whitespace-pre-line text-sm leading-6 text-ink-500">{enquiry.mentorResponse}</p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-ink-400">The mentor will be notified and can reply here.</p>
-                )}
-                <div className="flex flex-wrap gap-2 border-t border-ink-100 pt-3">
+                  <Badge variant={status.variant} className="shrink-0">{status.label}</Badge>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {enquiry.status === 'accepted' && (
+                    <p className="text-sm leading-6 text-ink-400">
+                      This enquiry was accepted and is now an official course enrolment. Enrolment progress is shown in Your courses.
+                    </p>
+                  )}
+                  {enquiry.message && (
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-ink-300">Your message</p>
+                      <p className="whitespace-pre-line break-words text-sm leading-6 text-ink-400">{enquiry.message}</p>
+                    </div>
+                  )}
+                  {enquiry.mentorResponse ? (
+                    <div className="space-y-1 border-t border-ink-200 pt-3">
+                      <p className="text-xs font-semibold text-ink-300">Mentor response</p>
+                      <p className="whitespace-pre-line break-words text-sm leading-6 text-ink-400">{enquiry.mentorResponse}</p>
+                    </div>
+                  ) : enquiry.status !== 'accepted' && enquiry.status !== 'closed' ? (
+                    <p className="text-sm text-ink-400">Your mentor can reply to this enquiry here.</p>
+                  ) : null}
+                </CardContent>
+                <CardFooter>
                   <Link href={`/mentors/${encodeURIComponent(enquiry.mentorId)}`}>
-                    <Button size="sm" variant="secondary">View mentor profile</Button>
+                    <Button size="sm" variant="secondary" className="min-h-11">View mentor profile</Button>
                   </Link>
                   <Link
                     href={
@@ -324,17 +427,23 @@ export function LearnerCourseEnquiriesPage() {
                         : `/learner/messages?mentorId=${encodeURIComponent(enquiry.mentorId)}`
                     }
                   >
-                    <Button size="sm" variant="secondary" className="gap-1">
+                    <Button size="sm" variant="secondary" className="min-h-11 gap-1">
                       <MessageSquareText className="h-3.5 w-3.5" />Message mentor
                     </Button>
                   </Link>
-                </div>
-              </article>
+                  {acceptedEnrollment && (
+                    <a href={`#enrollment-${encodeURIComponent(acceptedEnrollment.id)}`} className="btn-ghost min-h-11">
+                      View course progress <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </a>
+                  )}
+                </CardFooter>
+              </Card>
             );
           })}
           </section>
-        </div>
+        </>
       )}
+      </div>
     </DashboardLayout>
   );
 }

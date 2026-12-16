@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Progress } from '@base-ui/react/progress';
 import { ExternalLink, Paperclip, Play, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -99,6 +100,9 @@ export function EnrollmentMilestones({
   const outstandingRequired = milestones.filter(
     (milestone) => milestone.isRequired && milestone.status !== 'approved',
   );
+  const requiredMilestones = milestones.filter((milestone) => milestone.isRequired);
+  const approvedRequiredCount = requiredMilestones.length - outstandingRequired.length;
+  const optionalMilestoneCount = milestones.length - requiredMilestones.length;
 
   const handleStart = async (milestone: EnrollmentMilestone) => {
     setBusyId(milestone.id);
@@ -225,32 +229,42 @@ export function EnrollmentMilestones({
     <section
       id={`enrollment-milestones-${enrollment.id}`}
       tabIndex={-1}
-      className="scroll-mt-24 space-y-4 border-t border-ink-100 pt-4"
+      className="scroll-mt-24 space-y-5 border-t border-ink-200 pt-5"
       aria-label="Course milestone progress"
     >
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="font-semibold text-ink">Learning milestones</h3>
-          <span className="text-sm font-semibold text-brand">{progress}% of required milestones approved</span>
+      <div className="rounded-xl bg-ink-100/45 p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-ink">Learning milestones</h3>
+            <p className="mt-1 text-sm text-ink-400">
+              {approvedRequiredCount} of {requiredMilestones.length} required milestones approved
+              {optionalMilestoneCount > 0 && ` · ${optionalMilestoneCount} optional`}
+            </p>
+          </div>
+          <span className="shrink-0 rounded-lg bg-brand-50 px-2.5 py-1 text-sm font-semibold tabular-nums text-brand-900">
+            {progress}%
+          </span>
         </div>
-        <div
-          className="h-2 overflow-hidden rounded-full bg-ink-100"
-          role="progressbar"
+        <Progress.Root
+          value={progress}
           aria-label="Required milestone progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
+          className="mt-3 block"
         >
-          <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${progress}%` }} />
-        </div>
-        <p className="text-xs leading-5 text-ink-400">
-          Progress is based on mentor-approved required milestones. It is not course completion approval or certificate eligibility.
+          <Progress.Track className="h-2 overflow-hidden rounded-full bg-ink-200">
+            <Progress.Indicator className="h-full rounded-full bg-brand-800 motion-safe:transition-[width]" />
+          </Progress.Track>
+        </Progress.Root>
+        <p className="mt-2 text-xs leading-5 text-ink-400">
+          Progress reflects mentor-approved required work, not final course completion approval.
         </p>
       </div>
 
       {completionFeedback && (
         <div className="space-y-2 rounded-xl border border-rose-800 bg-rose-950/25 p-4" role="note">
-          <p className="font-semibold text-rose-200">Final completion review feedback</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-rose-200">Final completion review feedback</p>
+            <Badge variant="red">Rejected</Badge>
+          </div>
           <p className="whitespace-pre-line text-sm leading-6 text-ink-200">{completionFeedback.feedback}</p>
           {completionFeedback.reviewedAt && (
             <p className="text-xs text-ink-400">
@@ -283,8 +297,8 @@ export function EnrollmentMilestones({
 
       {outstandingRequired.length > 0 && (
         <div className="rounded-xl border border-amber-900/70 bg-amber-950/20 p-4">
-          <p className="text-sm font-semibold text-amber-200">Required milestones still needing approval</p>
-          <ul className="mt-2 space-y-1 text-sm text-ink-300">
+          <p className="text-sm font-semibold text-amber-200">Still needed for completion review</p>
+          <ul className="mt-2 space-y-2 text-sm text-ink-300">
             {outstandingRequired.map((milestone) => {
               const nextAction = milestone.status === 'submitted'
                 ? 'awaiting mentor approval'
@@ -294,8 +308,14 @@ export function EnrollmentMilestones({
                     ? 'start, complete, and submit'
                     : 'complete and submit';
               return (
-                <li key={milestone.id}>
-                  {milestone.title} — {nextAction}
+                <li key={milestone.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <a
+                    href={`#enrollment-milestone-${encodeURIComponent(milestone.id)}`}
+                    className="min-h-11 min-w-0 break-words py-2 font-medium text-ink hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+                  >
+                    {milestone.title}
+                  </a>
+                  <span className="text-xs text-ink-400">{nextAction}</span>
                 </li>
               );
             })}
@@ -303,7 +323,7 @@ export function EnrollmentMilestones({
         </div>
       )}
 
-      <div className="space-y-3">
+      <ol className="space-y-3">
         {milestones.map((milestone) => {
           const status = milestoneStatus(milestone.status);
           const latestSubmission = milestone.submissions[milestone.submissions.length - 1];
@@ -323,18 +343,34 @@ export function EnrollmentMilestones({
               key={milestone.id}
               id={`enrollment-milestone-${milestone.id}`}
               tabIndex={-1}
-              className={`scroll-mt-24 space-y-3 rounded-xl border p-4 ${completionRevisions.length > 0 ? 'border-rose-800 ring-1 ring-rose-900/50' : 'border-ink-200'}`}
+              className={`scroll-mt-24 space-y-3 rounded-xl border p-4 sm:p-5 ${
+                completionRevisions.length > 0
+                  ? 'border-rose-800 bg-rose-950/25'
+                  : milestone.status === 'approved'
+                    ? 'border-emerald-900/70 bg-emerald-950/20'
+                    : 'border-ink-200 bg-ink-800'
+              }`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="font-semibold text-ink">{milestone.position + 1}. {milestone.title}</h4>
+                    <span className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold ${
+                      milestone.status === 'approved' ? 'bg-emerald-950 text-emerald-300' : 'bg-ink-100 text-ink-300'
+                    }`}>
+                      {milestone.position + 1}
+                    </span>
+                    <h4 className="min-w-0 break-words font-semibold text-ink">{milestone.title}</h4>
                     <Badge variant={milestone.isRequired ? 'brand' : 'outline'}>
                       {milestone.isRequired ? 'Required' : 'Optional'}
                     </Badge>
                     {milestone.requiresEvidence && <Badge variant="gray">Evidence required</Badge>}
                   </div>
-                  <Badge variant={status.variant} className="mt-2">{status.label}</Badge>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                    <span className="text-xs text-ink-300">
+                      {milestone.isRequired ? 'Counts toward completion review' : 'Optional learning activity'}
+                    </span>
+                  </div>
                 </div>
                 {viewerRole === 'learner' && milestone.status === 'not_started' && enrollment.status === 'active' && (
                   <Button size="sm" variant="secondary" loading={busyId === milestone.id} onClick={() => void handleStart(milestone)} className="gap-1">
@@ -500,7 +536,7 @@ export function EnrollmentMilestones({
             </article>
           );
         })}
-      </div>
+      </ol>
     </section>
   );
 }

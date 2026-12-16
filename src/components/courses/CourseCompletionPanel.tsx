@@ -239,7 +239,7 @@ export function CourseCompletionPanel({
     <section
       id={`enrollment-completion-${enrollment.id}`}
       tabIndex={-1}
-      className="scroll-mt-24 space-y-4 border-t border-ink-100 pt-4"
+      className="scroll-mt-24 space-y-4 rounded-xl border border-ink-200 bg-ink-100/35 p-4 sm:p-5"
       aria-label="Course completion review"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -260,15 +260,17 @@ export function CourseCompletionPanel({
         )}
       </div>
 
-      <div className="grid gap-3 rounded-xl bg-ink-900/40 p-4 sm:grid-cols-2">
-        <p className="text-sm text-ink-400">
-          <span className="font-semibold text-ink-300">Required milestones:</span>{' '}
-          {eligibility.approvedRequiredMilestoneCount} / {eligibility.requiredMilestoneCount} approved
-        </p>
-        <p className="text-sm text-ink-400">
-          <span className="font-semibold text-ink-300">Optional milestones:</span>{' '}
-          {eligibility.optionalMilestoneCount}
-        </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="rounded-lg bg-ink-800/75 px-3 py-2.5">
+          <p className="text-xs font-medium text-ink-300">Required milestones</p>
+          <p className="mt-1 text-sm font-semibold text-ink">
+            {eligibility.approvedRequiredMilestoneCount} / {eligibility.requiredMilestoneCount} approved
+          </p>
+        </div>
+        <div className="rounded-lg bg-ink-800/75 px-3 py-2.5">
+          <p className="text-xs font-medium text-ink-300">Optional milestones</p>
+          <p className="mt-1 text-sm font-semibold text-ink">{eligibility.optionalMilestoneCount}</p>
+        </div>
         {eligibility.requiredMilestoneCount === 0 && (
           <p className="text-sm text-amber-200 sm:col-span-2">
             The mentor must configure at least one required milestone before final completion review can be requested.
@@ -286,7 +288,7 @@ export function CourseCompletionPanel({
       {viewerRole === 'learner' && (
         <>
           {eligibility.completionApproved ? (
-            <div className="flex items-start gap-3 rounded-xl border border-emerald-800 bg-emerald-950/30 p-4">
+            <div className="flex items-start gap-3 rounded-lg border border-emerald-800 bg-emerald-950/30 p-4">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
               <div>
                 <p className="font-semibold text-emerald-200">Your course completion was approved</p>
@@ -298,7 +300,7 @@ export function CourseCompletionPanel({
               </div>
             </div>
           ) : pendingRequest ? (
-            <div className="flex items-start gap-3 rounded-xl border border-amber-800 bg-amber-950/30 p-4">
+            <div className="flex items-start gap-3 rounded-lg border border-amber-800 bg-amber-950/30 p-4">
               <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
               <div>
                 <p className="font-semibold text-amber-200">Your completion review is awaiting mentor review</p>
@@ -308,7 +310,7 @@ export function CourseCompletionPanel({
               </div>
             </div>
           ) : latestRejected ? (
-            <div className="space-y-4 rounded-xl border border-rose-800 bg-rose-950/25 p-4" role="status">
+            <div className="space-y-4 rounded-lg border border-rose-800 bg-rose-950/25 p-4" role="status">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-rose-200">Previous completion request rejected</p>
                 <Badge variant="red">Rejected</Badge>
@@ -356,7 +358,7 @@ export function CourseCompletionPanel({
                 <Link
                   href={`/learner/course-enquiries?enrollmentId=${encodeURIComponent(enrollment.id)}&completionRequestId=${encodeURIComponent(latest.id)}#${latestRevisions[0] ? `enrollment-milestone-${encodeURIComponent(latestRevisions[0].enrollmentMilestoneId)}` : `enrollment-milestones-${encodeURIComponent(enrollment.id)}`}`}
                 >
-                  <Button className="w-full sm:w-auto">Address Feedback &amp; Resubmit</Button>
+                  <Button className="min-h-11 w-full sm:w-auto">Address Feedback &amp; Resubmit</Button>
                 </Link>
                 {!latestRevisions.length && enrollment.conversationId && (
                   <Link href={`/learner/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}>
@@ -378,20 +380,20 @@ export function CourseCompletionPanel({
                 Refresh eligibility
               </Button>
               <Button
-                variant="secondary"
+                variant="primary"
                 onClick={() => setConfirmOpen(true)}
                 disabled={!eligibility.eligible || enrollment.status !== 'active'}
               >
-                Request Another Completion Review
+                Request Completion Review
               </Button>
             </div>
           ) : (
             <Button
               onClick={() => setConfirmOpen(true)}
               disabled={!eligibility.eligible || enrollment.status !== 'active'}
-              className="gap-1"
+              className="min-h-11 gap-1"
             >
-              <RotateCcw className="h-4 w-4" />Request Course Completion Review
+              <RotateCcw className="h-4 w-4" />Request Completion Review
             </Button>
           )}
         </>
