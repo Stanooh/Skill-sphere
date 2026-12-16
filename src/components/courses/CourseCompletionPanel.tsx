@@ -46,6 +46,8 @@ export function CourseCompletionPanel({
   const [mentorNotes, setMentorNotes] = useState('');
   const [rejectionFeedback, setRejectionFeedback] = useState('');
   const [selectedMilestoneId, setSelectedMilestoneId] = useState('');
+  const [selectedRevisionMilestoneIds, setSelectedRevisionMilestoneIds] = useState<string[]>([]);
+  const [revisionInstructions, setRevisionInstructions] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -127,21 +129,31 @@ export function CourseCompletionPanel({
     if (!pendingRequest) return;
     setBusy(true);
     try {
-      const selectedMilestone = milestoneOptions.find((milestone) => milestone.id === selectedMilestoneId);
+      const selectedRevisions = selectedRevisionMilestoneIds.map((milestoneId) => ({
+        milestoneId,
+        instructions: revisionInstructions[milestoneId] ?? '',
+      }));
+      if (selectedRevisions.some((revision) => revision.instructions.trim().length < 20)) {
+        show('Provide revision instructions of at least 20 characters for every selected milestone.', 'error');
+        setBusy(false);
+        return;
+      }
       const result = await rejectCourseCompletion(
         pendingRequest.id,
         rejectionFeedback,
-        selectedMilestoneId || null,
+        selectedRevisions,
       );
       setRejectionFeedback('');
       setSelectedMilestoneId('');
+      setSelectedRevisionMilestoneIds([]);
+      setRevisionInstructions({});
       show(
         result.notificationSent
-          ? selectedMilestone
-            ? `Completion review rejected. Feedback was assigned to ${selectedMilestone.title} and sent to the learner.`
+          ? selectedRevisions.length > 0
+            ? `Completion review rejected. ${selectedRevisions.length} milestone(s) were returned for revision and the learner was notified.`
             : 'Completion review rejected and feedback sent to the learner.'
-          : selectedMilestone
-            ? `Completion review rejected and ${selectedMilestone.title} was returned for revision, but the learner notification could not be delivered. Please notify them directly.`
+          : selectedRevisions.length > 0
+            ? 'Completion review rejected and milestones were returned for revision, but the learner notification could not be delivered. Please notify them directly.'
             : 'Completion review rejected and recorded, but the learner notification could not be delivered. Please notify them directly.',
         result.notificationSent ? 'success' : 'error',
       );
@@ -318,10 +330,19 @@ export function CourseCompletionPanel({
               )}
               {latestRevisions.length > 0 ? (
                 <div className="rounded-lg border border-amber-800 bg-amber-950/25 p-3">
-                  <p className="text-xs font-semibold text-amber-200">Feedback assigned to these milestones</p>
-                  <ul className="mt-1 list-inside list-disc text-sm text-ink-300">
+                  <p className="text-xs font-semibold text-amber-200">Milestones requiring revision</p>
+                  <ul className="mt-2 space-y-2 text-sm text-ink-300">
                     {latestRevisions.map((revision) => (
-                      <li key={revision.id}>{milestoneTitle(revision.enrollmentMilestoneId)}</li>
+                      <li key={revision.id} className="rounded-lg bg-ink-900/40 p-2">
+                        <span className="font-semibold text-ink-200">
+                          {milestoneTitle(revision.enrollmentMilestoneId)}
+                        </span>
+                        {revision.revisionInstructions && (
+                          <span className="mt-1 block whitespace-pre-line text-ink-300">
+                            {revision.revisionInstructions}
+                          </span>
+                        )}
+                      </li>
                     ))}
                   </ul>
                 </div>
@@ -409,30 +430,71 @@ export function CourseCompletionPanel({
               placeholder="Explain what the learner must address before requesting review again."
             />
           </label>
-          <label className="block text-sm font-medium text-ink-300">
-            Milestone this feedback applies to (optional)
-            <select
-              className="input mt-1"
-              value={selectedMilestoneId}
-              onChange={(event) => setSelectedMilestoneId(event.target.value)}
-            >
-              <option value="">General course-completion feedback</option>
-              {milestoneOptions.filter((milestone) => milestone.isRequired && milestone.status !== 'submitted').map((milestone) => (
-                <option key={milestone.id} value={milestone.id}>
-                  {milestone.position + 1}. {milestone.title} ({milestone.status.replace('_', ' ')})
-                </option>
-              ))}
-            </select>
-            <span className="mt-1 block text-xs font-normal text-ink-400">
-              Select a required milestone only when your feedback specifically applies to it. An approved milestone will
-              be returned for revision without deleting its earlier submission.
-            </span>
-          </label>
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium text-ink-300">
+              Milestone revisions (optional)
+            </legend>
+            <p className="text-xs leading-5 text-ink-400">
+              Leave all milestones unselected for general completion feedback. Select only milestones that need new
+              evidence or correction; their previous submissions will remain in history.
+            </p>
+            {milestoneOptions.filter((milestone) => milestone.isRequired && milestone.status !== 'submitted').length === 0 ? (
+              <p className="text-xs text-ink-400">No eligible milestones are available for revision.</p>
+            ) : milestoneOptions
+              .filter((milestone) => milestone.isRequired && milestone.status !== 'submitted')
+              .map((milestone) => {
+                const selected = selectedRevisionMilestoneIds.includes(milestone.id);
+                return (
+                  <div key={milestone.id} className="rounded-lg border border-ink-200 p-3">
+                    <label className="flex min-h-11 cursor-pointer items-start gap-2 text-sm font-medium text-ink-300">
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(event) => {
+                          setSelectedRevisionMilestoneIds((current) =>
+                            event.target.checked
+                              ? [...current, milestone.id]
+                              : current.filter((id) => id !== milestone.id),
+                          );
+                        }}
+                        className="mt-1"
+                      />
+                      <span>
+                        {milestone.position + 1}. {milestone.title}
+                        <span className="ml-2 text-xs font-normal text-ink-400">
+                          ({milestone.status.replace('_', ' ')})
+                        </span>
+                      </span>
+                    </label>
+                    {selected && (
+                      <label className="mt-2 block text-xs font-medium text-ink-300">
+                        Revision instructions
+                        <textarea
+                          className="input mt-1 min-h-20 resize-y"
+                          value={revisionInstructions[milestone.id] ?? ''}
+                          maxLength={4000}
+                          onChange={(event) => setRevisionInstructions((current) => ({
+                            ...current,
+                            [milestone.id]: event.target.value,
+                          }))}
+                          placeholder="Explain exactly what corrected evidence or work this learner must submit."
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+          </fieldset>
           <Button
             size="sm"
             variant="destructive"
             loading={busy}
-            disabled={rejectionFeedback.trim().length < 20}
+            disabled={
+              rejectionFeedback.trim().length < 20
+              || selectedRevisionMilestoneIds.some(
+                (milestoneId) => (revisionInstructions[milestoneId] ?? '').trim().length < 20,
+              )
+            }
             onClick={() => void handleReject()}
           >
             Reject completion
@@ -508,6 +570,11 @@ export function CourseCompletionPanel({
                     <p key={revision.id} className="mt-2 text-xs text-amber-200">
                       Feedback assigned to {milestoneTitle(revision.enrollmentMilestoneId)} ·{' '}
                       {new Date(revision.assignedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                      {revision.revisionInstructions && (
+                        <span className="mt-1 block whitespace-pre-line text-ink-300">
+                          {revision.revisionInstructions}
+                        </span>
+                      )}
                     </p>
                   ))}
                 {viewerRole === 'mentor' && request.status === 'rejected' && request.id !== latest?.id && (

@@ -456,7 +456,7 @@ export async function approveCourseCompletion(
 export async function rejectCourseCompletion(
   requestId: string,
   feedback: string,
-  enrollmentMilestoneId?: string | null,
+  revisions?: Array<{ milestoneId: string; instructions: string }> | null,
 ): Promise<{ notificationSent: boolean }> {
   const trimmedFeedback = feedback.trim();
   if (trimmedFeedback.length < 20 || trimmedFeedback.length > 4000) {
@@ -465,7 +465,12 @@ export async function rejectCourseCompletion(
   const { data, error } = await createClient().rpc('reject_course_completion', {
     p_request_id: requestId,
     p_feedback: trimmedFeedback,
-    p_enrollment_milestone_id: enrollmentMilestoneId ?? null,
+    p_revisions: revisions && revisions.length > 0
+      ? revisions.map((revision) => ({
+        milestone_id: revision.milestoneId,
+        instructions: revision.instructions.trim(),
+      }))
+      : null,
   });
   if (error) throw new Error(getErrorMessage(error, 'Could not reject course completion.'));
   if (
@@ -502,7 +507,7 @@ export async function getCourseCompletionMilestoneRevisions(
   if (requestIds.length === 0) return [];
   const { data, error } = await createClient()
     .from('course_completion_milestone_revisions')
-    .select('id,completion_request_id,enrollment_milestone_id,assigned_by,assigned_at')
+    .select('id,completion_request_id,enrollment_milestone_id,assigned_by,assigned_at,revision_instructions')
     .in('completion_request_id', requestIds)
     .order('assigned_at', { ascending: true });
 
@@ -520,6 +525,7 @@ export async function getCourseCompletionMilestoneRevisions(
       || typeof row.enrollment_milestone_id !== 'string'
       || (typeof row.assigned_by !== 'string' && row.assigned_by !== null)
       || typeof row.assigned_at !== 'string'
+      || (typeof row.revision_instructions !== 'string' && row.revision_instructions !== null)
     ) {
       throw new Error('Could not read completion feedback assignments. Refresh and try again.');
     }
@@ -529,6 +535,7 @@ export async function getCourseCompletionMilestoneRevisions(
       enrollmentMilestoneId: row.enrollment_milestone_id,
       assignedBy: row.assigned_by,
       assignedAt: row.assigned_at,
+      revisionInstructions: row.revision_instructions,
     };
   });
 }

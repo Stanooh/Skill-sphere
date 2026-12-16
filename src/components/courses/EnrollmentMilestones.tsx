@@ -348,10 +348,15 @@ export function EnrollmentMilestones({
               </p>
               {completionRevisions.length > 0 && completionFeedback && (
                 <div className="rounded-lg border border-rose-900/70 bg-rose-950/25 p-3">
-                  <p className="text-xs font-semibold text-rose-200">Final completion feedback for this milestone</p>
-                  <p className="mt-1 whitespace-pre-line text-sm leading-6 text-ink-200">
-                    {completionFeedback.feedback}
-                  </p>
+                  <p className="text-xs font-semibold text-rose-200">Revision instructions for this milestone</p>
+                  {completionRevisions.map((revision) => (
+                    <p
+                      key={revision.id}
+                      className="mt-1 whitespace-pre-line text-sm leading-6 text-ink-200"
+                    >
+                      {revision.revisionInstructions || completionFeedback.feedback}
+                    </p>
+                  ))}
                   <p className="mt-2 text-xs leading-5 text-ink-400">
                     This milestone was explicitly returned for revision. Its previous submission and review history are
                     preserved; submit a new attempt below after addressing the feedback.

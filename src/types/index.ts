@@ -273,6 +273,7 @@ export interface CourseCompletionMilestoneRevision {
   enrollmentMilestoneId: string;
   assignedBy: string | null;
   assignedAt: string;
+  revisionInstructions: string | null;
 }
 
 export type CourseCompletionRequestStatus = 'pending_review' | 'approved' | 'rejected';
