@@ -50,31 +50,65 @@ export function LearnerCourseEnquiriesPage() {
   const [focusedEnrollmentId, setFocusedEnrollmentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [completionFeedbackLoading, setCompletionFeedbackLoading] = useState(false);
+  const [completionFeedbackError, setCompletionFeedbackError] = useState<string | null>(null);
+
+  const loadCompletionFeedback = useCallback(async (availableEnrollments: CourseEnrollment[]) => {
+    if (!user) return;
+    if (!completionRequestId) {
+      setCompletionFocus(null);
+      setCompletionRevisions([]);
+      setCompletionFeedbackError(null);
+      setCompletionFeedbackLoading(false);
+      return;
+    }
+
+    setCompletionFeedbackLoading(true);
+    setCompletionFeedbackError(null);
+    try {
+      const requestedCompletion = await getCourseCompletionRequest(completionRequestId);
+      const ownedCompletion = requestedCompletion?.learnerId === user.id ? requestedCompletion : null;
+      const nextCompletionRevisions = ownedCompletion?.status === 'rejected'
+        ? await getCourseCompletionMilestoneRevisions([ownedCompletion.id])
+        : [];
+      setCompletionFocus(ownedCompletion);
+      setCompletionRevisions(nextCompletionRevisions);
+      setFocusedEnrollmentId(
+        ownedCompletion && availableEnrollments.some((enrollment) => enrollment.id === ownedCompletion.enrollmentId)
+          ? ownedCompletion.enrollmentId
+          : requestedEnrollmentId && availableEnrollments.some((enrollment) => enrollment.id === requestedEnrollmentId)
+            ? requestedEnrollmentId
+          : null,
+      );
+    } catch (error) {
+      setCompletionFocus(null);
+      setCompletionRevisions([]);
+      setCompletionFeedbackError(
+        error instanceof Error
+          ? error.message
+          : 'Could not load completion feedback. Your courses and enquiries remain available.',
+      );
+    } finally {
+      setCompletionFeedbackLoading(false);
+    }
+  }, [completionRequestId, requestedEnrollmentId, user]);
 
   const loadEnquiries = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     setLoadError(false);
+    let loadedEnrollments: CourseEnrollment[] | null = null;
     try {
       const [nextEnquiries, nextEnrollments] = await Promise.all([
         getLearnerCourseEnquiries(user.id),
         getLearnerCourseEnrollments(user.id),
       ]);
-      const requestedCompletion = completionRequestId
-        ? await getCourseCompletionRequest(completionRequestId)
-        : null;
-      const ownedCompletion = requestedCompletion?.learnerId === user.id ? requestedCompletion : null;
-      const nextCompletionRevisions = ownedCompletion?.status === 'rejected'
-        ? await getCourseCompletionMilestoneRevisions([ownedCompletion.id])
-        : [];
-      const targetEnrollmentId = ownedCompletion?.enrollmentId ?? requestedEnrollmentId;
+      loadedEnrollments = nextEnrollments;
       setEnquiries(nextEnquiries);
       setEnrollments(nextEnrollments);
-      setCompletionFocus(ownedCompletion);
-      setCompletionRevisions(nextCompletionRevisions);
       setFocusedEnrollmentId(
-        targetEnrollmentId && nextEnrollments.some((enrollment) => enrollment.id === targetEnrollmentId)
-          ? targetEnrollmentId
+        requestedEnrollmentId && nextEnrollments.some((enrollment) => enrollment.id === requestedEnrollmentId)
+          ? requestedEnrollmentId
           : null,
       );
     } catch (error) {
@@ -83,7 +117,8 @@ export function LearnerCourseEnquiriesPage() {
     } finally {
       setLoading(false);
     }
-  }, [completionRequestId, requestedEnrollmentId, show, user]);
+    if (loadedEnrollments) await loadCompletionFeedback(loadedEnrollments);
+  }, [loadCompletionFeedback, requestedEnrollmentId, show, user]);
 
   useEffect(() => {
     let active = true;
@@ -115,6 +150,20 @@ export function LearnerCourseEnquiriesPage() {
         title="My Courses & Enquiries"
         description="Official enrolments are created only after a mentor accepts your course enquiry."
       />
+      {completionRequestId && completionFeedbackLoading && (
+        <div className="card mb-4 flex items-center gap-3 p-4 text-sm text-ink-400" role="status">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+          Loading completion feedback…
+        </div>
+      )}
+      {completionFeedbackError && (
+        <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 border border-rose-800 p-4" role="alert">
+          <p className="text-sm text-rose-200">{completionFeedbackError}</p>
+          <Button size="sm" variant="secondary" onClick={() => void loadCompletionFeedback(enrollments)}>
+            Retry feedback
+          </Button>
+        </div>
+      )}
       {loading ? (
         <div className="card flex min-h-48 items-center justify-center gap-3 text-sm text-ink-300" role="status">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" />
