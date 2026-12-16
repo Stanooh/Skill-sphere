@@ -24,8 +24,6 @@ interface EnrollmentMilestonesProps {
   enrollment: CourseEnrollment;
   viewerRole: 'learner' | 'mentor';
   completionFeedback?: {
-    feedback: string;
-    reviewedAt: string | null;
     revisions: CourseCompletionMilestoneRevision[];
   };
 }
@@ -190,7 +188,7 @@ export function EnrollmentMilestones({
         className="scroll-mt-24 flex min-h-24 items-center justify-center gap-3 text-sm text-ink-300"
         role="status"
       >
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-800 border-t-transparent" />
         Loading milestone progress…
       </div>
     );
@@ -201,7 +199,9 @@ export function EnrollmentMilestones({
       <div
         id={`enrollment-milestones-${enrollment.id}`}
         tabIndex={-1}
-        className="scroll-mt-24 space-y-2 rounded-xl border border-ink-200 p-4"
+        className={`scroll-mt-24 space-y-2 ${
+          viewerRole === 'learner' ? 'border-l-2 border-rose-400 bg-ink-100/35 p-4' : 'rounded-xl border border-ink-200 p-4'
+        }`}
         role="alert"
       >
         <p className="text-sm text-ink-400">Milestone progress could not be loaded.</p>
@@ -215,7 +215,9 @@ export function EnrollmentMilestones({
       <div
         id={`enrollment-milestones-${enrollment.id}`}
         tabIndex={-1}
-        className="scroll-mt-24 rounded-xl border border-ink-200 p-4"
+        className={`scroll-mt-24 ${
+          viewerRole === 'learner' ? 'p-2 sm:p-3' : 'rounded-xl border border-ink-200 p-4'
+        }`}
       >
         <p className="text-sm font-semibold text-ink-300">Milestone plan not available yet</p>
         <p className="mt-1 text-sm leading-6 text-ink-400">
@@ -229,10 +231,12 @@ export function EnrollmentMilestones({
     <section
       id={`enrollment-milestones-${enrollment.id}`}
       tabIndex={-1}
-      className="scroll-mt-24 space-y-5 border-t border-ink-200 pt-5"
+      className="scroll-mt-24 space-y-4 border-t border-ink-200 pt-5"
       aria-label="Course milestone progress"
     >
-      <div className="rounded-xl bg-ink-100/45 p-4 sm:p-5">
+      <div className={`p-4 sm:p-5 ${
+        viewerRole === 'learner' ? 'rounded-lg bg-ink-100/45' : 'rounded-xl bg-ink-100/45'
+      }`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="font-semibold text-ink">Learning milestones</h3>
@@ -241,7 +245,9 @@ export function EnrollmentMilestones({
               {optionalMilestoneCount > 0 && ` · ${optionalMilestoneCount} optional`}
             </p>
           </div>
-          <span className="shrink-0 rounded-lg bg-brand-50 px-2.5 py-1 text-sm font-semibold tabular-nums text-brand-900">
+          <span className={`shrink-0 rounded-md px-2.5 py-1 text-sm font-semibold tabular-nums ${
+            viewerRole === 'learner' ? 'bg-ink-100 text-ink' : 'bg-brand-50 text-brand-900'
+          }`}>
             {progress}%
           </span>
         </div>
@@ -259,44 +265,12 @@ export function EnrollmentMilestones({
         </p>
       </div>
 
-      {completionFeedback && (
-        <div className="space-y-2 rounded-xl border border-rose-800 bg-rose-950/25 p-4" role="note">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-semibold text-rose-200">Final completion review feedback</p>
-            <Badge variant="red">Rejected</Badge>
-          </div>
-          <p className="whitespace-pre-line text-sm leading-6 text-ink-200">{completionFeedback.feedback}</p>
-          {completionFeedback.reviewedAt && (
-            <p className="text-xs text-ink-400">
-              Reviewed {new Date(completionFeedback.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
-            </p>
-          )}
-          {completionFeedback.revisions.length > 0 ? (
-            <div className="text-xs leading-5 text-ink-300">
-              <p className="font-semibold">Your mentor explicitly linked this feedback to:</p>
-              <ul className="list-inside list-disc">
-                {completionFeedback.revisions.map((revision) => {
-                  const milestone = milestones.find((item) => item.id === revision.enrollmentMilestoneId);
-                  return (
-                    <li key={revision.id}>
-                      {milestone?.title ?? 'Course milestone'} · assigned{' '}
-                      {new Date(revision.assignedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : (
-            <p className="text-xs leading-5 text-ink-400">
-              No specific milestone was associated with this decision. Review the requirements below, and ask your mentor
-              to clarify before changing an already approved milestone.
-            </p>
-          )}
-        </div>
-      )}
-
       {outstandingRequired.length > 0 && (
-        <div className="rounded-xl border border-amber-900/70 bg-amber-950/20 p-4">
+        <div className={`p-4 ${
+          viewerRole === 'learner'
+            ? 'rounded-lg bg-amber-950/25'
+            : 'rounded-xl border border-amber-900/70 bg-amber-950/20'
+        }`}>
           <p className="text-sm font-semibold text-amber-200">Still needed for completion review</p>
           <ul className="mt-2 space-y-2 text-sm text-ink-300">
             {outstandingRequired.map((milestone) => {
@@ -323,9 +297,12 @@ export function EnrollmentMilestones({
         </div>
       )}
 
-      <ol className="space-y-3">
+      <div className={viewerRole === 'learner' ? 'divide-y divide-ink-200 border-y border-ink-200' : 'space-y-3'}>
         {milestones.map((milestone) => {
           const status = milestoneStatus(milestone.status);
+          const statusVariant = viewerRole === 'learner' && status.variant === 'brand'
+            ? 'outline'
+            : status.variant;
           const latestSubmission = milestone.submissions[milestone.submissions.length - 1];
           const completionRevisions = completionFeedback?.revisions.filter(
             (revision) => revision.enrollmentMilestoneId === milestone.id,
@@ -343,30 +320,36 @@ export function EnrollmentMilestones({
               key={milestone.id}
               id={`enrollment-milestone-${milestone.id}`}
               tabIndex={-1}
-              className={`scroll-mt-24 space-y-3 rounded-xl border p-4 sm:p-5 ${
-                completionRevisions.length > 0
-                  ? 'border-rose-800 bg-rose-950/25'
-                  : milestone.status === 'approved'
-                    ? 'border-emerald-900/70 bg-emerald-950/20'
-                    : 'border-ink-200 bg-ink-800'
+              className={`scroll-mt-24 space-y-3 py-4 first:pt-4 last:pb-4 sm:px-2 ${
+                viewerRole === 'mentor'
+                  ? `rounded-xl border p-4 sm:p-5 ${
+                    completionRevisions.length > 0
+                      ? 'border-rose-800 bg-rose-950/25'
+                      : milestone.status === 'approved'
+                        ? 'border-emerald-900/70 bg-emerald-950/20'
+                        : 'border-ink-200 bg-ink-800'
+                  }`
+                  : completionRevisions.length > 0
+                    ? 'border-l-2 border-amber-500/80 pl-3 sm:pl-4'
+                    : ''
               }`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold ${
-                      milestone.status === 'approved' ? 'bg-emerald-950 text-emerald-300' : 'bg-ink-100 text-ink-300'
+                    <span className={`grid size-7 shrink-0 place-items-center rounded-md text-xs font-semibold ${
+                    milestone.status === 'approved' ? 'bg-emerald-950 text-emerald-300' : 'bg-ink-100 text-ink-300'
                     }`}>
                       {milestone.position + 1}
                     </span>
                     <h4 className="min-w-0 break-words font-semibold text-ink">{milestone.title}</h4>
-                    <Badge variant={milestone.isRequired ? 'brand' : 'outline'}>
+                    <Badge variant={viewerRole === 'learner' || !milestone.isRequired ? 'outline' : 'brand'}>
                       {milestone.isRequired ? 'Required' : 'Optional'}
                     </Badge>
                     {milestone.requiresEvidence && <Badge variant="gray">Evidence required</Badge>}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Badge variant={status.variant}>{status.label}</Badge>
+                    <Badge variant={statusVariant}>{status.label}</Badge>
                     <span className="text-xs text-ink-300">
                       {milestone.isRequired ? 'Counts toward completion review' : 'Optional learning activity'}
                     </span>
@@ -383,14 +366,14 @@ export function EnrollmentMilestones({
                 <span className="font-semibold">Expected deliverable:</span> {milestone.expectedDeliverable}
               </p>
               {completionRevisions.length > 0 && completionFeedback && (
-                <div className="rounded-lg border border-rose-900/70 bg-rose-950/25 p-3">
-                  <p className="text-xs font-semibold text-rose-200">Revision instructions for this milestone</p>
+                <div className="border-l-2 border-amber-500/80 pl-3">
+                  <p className="text-xs font-semibold text-amber-200">Revision instructions for this milestone</p>
                   {completionRevisions.map((revision) => (
                     <p
                       key={revision.id}
                       className="mt-1 whitespace-pre-line text-sm leading-6 text-ink-200"
                     >
-                      {revision.revisionInstructions || completionFeedback.feedback}
+                      {revision.revisionInstructions || 'See the general completion-review feedback below for context.'}
                     </p>
                   ))}
                   <p className="mt-2 text-xs leading-5 text-ink-400">
@@ -400,13 +383,15 @@ export function EnrollmentMilestones({
                 </div>
               )}
               {milestone.status === 'changes_requested' && latestSubmission?.mentorFeedback && (
-                <div className="rounded-lg border border-amber-800 bg-amber-950/30 p-3">
+                <div className="border-l-2 border-amber-500/70 pl-3">
                   <p className="text-xs font-semibold text-amber-200">Mentor feedback</p>
                   <p className="mt-1 whitespace-pre-line text-sm text-ink-300">{latestSubmission.mentorFeedback}</p>
                 </div>
               )}
               {latestSubmission && (
-                <div className="space-y-2 rounded-lg bg-ink-900/40 p-3">
+                <div className={`space-y-2 ${
+                  viewerRole === 'learner' ? 'border-t border-ink-200 pt-3' : 'rounded-lg bg-ink-900/40 p-3'
+                }`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-ink-300">
                       Submission attempt {latestSubmission.attemptNumber} · {new Date(latestSubmission.submittedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
@@ -437,9 +422,9 @@ export function EnrollmentMilestones({
                   <summary className="min-h-11 cursor-pointer py-2 font-medium text-ink-300">
                     Earlier attempts ({milestone.submissions.length - 1})
                   </summary>
-                  <div className="space-y-2">
+                  <div className="divide-y divide-ink-200 border-y border-ink-200">
                     {milestone.submissions.slice(0, -1).map((submission) => (
-                      <div key={submission.id} className="rounded-lg bg-ink-900/40 p-3">
+                      <div key={submission.id} className="py-3 first:pt-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs text-ink-300">
                             Attempt {submission.attemptNumber} · {submission.status.replace('_', ' ')}
@@ -464,7 +449,7 @@ export function EnrollmentMilestones({
               )}
 
               {learnerCanSubmit && (
-                <div className="space-y-3 border-t border-ink-100 pt-3">
+                <div className="space-y-3 border-t border-ink-200 pt-3">
                   <label className="block text-sm font-medium text-ink-300">
                     Describe your progress
                     <textarea
@@ -507,7 +492,7 @@ export function EnrollmentMilestones({
               )}
 
               {mentorCanReview && latestSubmission && (
-                <div className="space-y-3 border-t border-ink-100 pt-3">
+                <div className="space-y-3 border-t border-ink-200 pt-3">
                   <label className="block text-sm font-medium text-ink-300">
                     Feedback {`(required for revision requests)`}
                     <textarea
@@ -536,7 +521,7 @@ export function EnrollmentMilestones({
             </article>
           );
         })}
-      </ol>
+      </div>
     </section>
   );
 }

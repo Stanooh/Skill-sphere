@@ -6,7 +6,7 @@ type CardProps = HTMLAttributes<HTMLDivElement>;
 export function Card({ className, ...props }: CardProps) {
   return (
     <div
-      className={cn('min-w-0 overflow-hidden rounded-xl border border-ink-200 bg-ink-800 shadow-card', className)}
+      className={cn('min-w-0 rounded-xl border border-ink-200 bg-ink-800', className)}
       {...props}
     />
   );

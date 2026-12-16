@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { type ReactNode } from 'react';
 import { ArrowRight, BookOpen, BookOpenCheck, MessageSquareText } from 'lucide-react';
 import { DashboardLayout, PageHeader } from '@/components/layout/DashboardLayout';
 import { EnrollmentMilestones } from '@/components/courses/EnrollmentMilestones';
@@ -26,44 +25,17 @@ import type {
   CourseEnquiry,
 } from '@/types';
 
-function statusLabel(enquiry: CourseEnquiry): { label: string; variant: 'brand' | 'amber' | 'green' | 'gray' } {
+function statusLabel(enquiry: CourseEnquiry): { label: string; variant: 'amber' | 'green' | 'gray' | 'outline' } {
   if (enquiry.status === 'accepted') return { label: 'Accepted · enrolled', variant: 'green' };
-  if (enquiry.status === 'responded') return { label: 'Mentor responded', variant: 'brand' };
+  if (enquiry.status === 'responded') return { label: 'Mentor responded', variant: 'outline' };
   if (enquiry.status === 'closed') return { label: 'Closed', variant: 'gray' };
   return { label: 'New · awaiting response', variant: 'amber' };
 }
 
-function enrollmentStatus(enrollment: CourseEnrollment): { label: string; variant: 'brand' | 'green' | 'gray' } {
-  if (enrollment.status === 'completed') return { label: 'Completed', variant: 'brand' };
+function enrollmentStatus(enrollment: CourseEnrollment): { label: string; variant: 'green' | 'gray' } {
+  if (enrollment.status === 'completed') return { label: 'Completed', variant: 'green' };
   if (enrollment.status === 'cancelled') return { label: 'Cancelled', variant: 'gray' };
   return { label: 'Active', variant: 'green' };
-}
-
-function SummaryCard({
-  label,
-  value,
-  detail,
-  icon,
-}: {
-  label: string;
-  value: number;
-  detail: string;
-  icon: ReactNode;
-}) {
-  return (
-    <Card className="h-full">
-      <CardContent className="flex items-center justify-between gap-3 pt-4 sm:pt-5">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-ink-400">{label}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
-          <p className="mt-1 text-xs leading-relaxed text-ink-300">{detail}</p>
-        </div>
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-800">
-          {icon}
-        </span>
-      </CardContent>
-    </Card>
-  );
 }
 
 export function LearnerCourseEnquiriesPage() {
@@ -191,52 +163,55 @@ export function LearnerCourseEnquiriesPage() {
             )}
           />
           {!loading && !loadError && (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              <SummaryCard
-                label="Active courses"
-                value={activeCourseCount}
-                detail="Courses you are currently learning"
-                icon={<BookOpenCheck className="h-5 w-5" aria-hidden="true" />}
-              />
-              <SummaryCard
-                label="New enquiries"
-                value={newEnquiryCount}
-                detail="Waiting for a mentor response"
-                icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
-              />
-              <SummaryCard
-                label="Mentor responses"
-                value={respondedEnquiryCount}
-                detail="Enquiries with a response to review"
-                icon={<MessageSquareText className="h-5 w-5" aria-hidden="true" />}
-              />
-            </div>
+            <dl className="grid grid-cols-3 divide-x divide-ink-200 rounded-xl bg-ink-100/35 px-2 py-3 sm:px-4">
+              {[
+                { label: 'Active courses', value: activeCourseCount, icon: <BookOpenCheck className="h-4 w-4" aria-hidden="true" /> },
+                { label: 'New enquiries', value: newEnquiryCount, icon: <BookOpen className="h-4 w-4" aria-hidden="true" /> },
+                { label: 'Mentor responses', value: respondedEnquiryCount, icon: <MessageSquareText className="h-4 w-4" aria-hidden="true" /> },
+              ].map(({ label, value, icon }) => (
+                <div key={label} className="min-w-0 px-2 sm:px-4">
+                  <dt className="flex min-w-0 items-center gap-1.5 text-xs font-medium leading-snug text-ink-400 sm:text-sm">
+                    <span className="hidden shrink-0 text-ink-300 sm:inline">{icon}</span>
+                    <span className="break-words">{label}</span>
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-ink sm:text-2xl">{value}</dd>
+                </div>
+              ))}
+            </dl>
           )}
         </header>
       {completionRequestId && completionFeedbackLoading && (
-        <div className="card flex items-center gap-3 p-4 text-sm text-ink-400" role="status">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-          Loading completion feedback…
-        </div>
+        <Card role="status">
+          <CardContent className="flex items-center gap-3 pt-4 text-sm text-ink-400">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-800 border-t-transparent" />
+            Loading completion feedback…
+          </CardContent>
+        </Card>
       )}
       {completionFeedbackError && (
-        <div className="card flex flex-wrap items-center justify-between gap-3 border border-rose-800 p-4" role="alert">
-          <p className="text-sm text-rose-200">{completionFeedbackError}</p>
-          <Button size="sm" variant="secondary" onClick={() => void loadCompletionFeedback(enrollments)}>
-            Retry feedback
-          </Button>
-        </div>
+        <Card role="alert">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
+            <p className="min-w-0 break-words text-sm text-ink-300">{completionFeedbackError}</p>
+            <Button size="sm" variant="secondary" onClick={() => void loadCompletionFeedback(enrollments)}>
+              Retry feedback
+            </Button>
+          </CardContent>
+        </Card>
       )}
       {loading ? (
-        <div className="card flex min-h-48 items-center justify-center gap-3 text-sm text-ink-300" role="status">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-          Loading your enquiries…
-        </div>
+        <Card role="status">
+          <CardContent className="flex min-h-40 items-center justify-center gap-3 pt-4 text-sm text-ink-300">
+            <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-800 border-t-transparent" />
+            Loading your courses and enquiries…
+          </CardContent>
+        </Card>
       ) : loadError ? (
-        <div className="card space-y-3 p-8 text-center" role="alert">
-          <p className="text-sm text-ink-400">Your course enquiries could not be loaded.</p>
-          <Button variant="secondary" onClick={() => void loadEnquiries()}>Try again</Button>
-        </div>
+        <Card role="alert">
+          <CardContent className="space-y-3 pt-5 text-center">
+            <p className="text-sm text-ink-300">Your course enquiries could not be loaded.</p>
+            <Button variant="secondary" onClick={() => void loadEnquiries()}>Try again</Button>
+          </CardContent>
+        </Card>
       ) : (
         <>
           <section aria-labelledby="learner-enrollments-heading" className="space-y-4">
@@ -267,10 +242,7 @@ export function LearnerCourseEnquiriesPage() {
                 const sourceEnquiry = enquiries.find((enquiry) => enquiry.id === enrollment.sourceEnquiryId);
                 const rejectedFeedback = completionFocus?.status === 'rejected'
                   && completionFocus.enrollmentId === enrollment.id
-                  && completionFocus.mentorFeedback
                   ? {
-                    feedback: completionFocus.mentorFeedback,
-                    reviewedAt: completionFocus.reviewedAt,
                     revisions: completionRevisions.filter(
                       (revision) => revision.completionRequestId === completionFocus.id,
                     ),
@@ -280,12 +252,12 @@ export function LearnerCourseEnquiriesPage() {
                   <Card
                     key={enrollment.id}
                     id={`enrollment-${enrollment.id}`}
-                    className={highlighted ? 'border-brand-700 ring-1 ring-brand-800/50' : ''}
+                    className={`scroll-mt-24 ${highlighted ? 'border-ink-300' : ''}`}
                   >
-                    <CardHeader className="flex flex-wrap items-start justify-between gap-4 border-b border-ink-200 bg-ink-100/35">
+                    <CardHeader className="flex flex-wrap items-start justify-between gap-4">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="brand">Course enrolment</Badge>
+                          <span className="text-xs font-semibold uppercase tracking-wide text-ink-300">Course enrolment</span>
                           {sourceEnquiry?.status === 'accepted' && (
                             <span className="text-xs text-ink-300">Accepted enquiry</span>
                           )}
@@ -298,8 +270,8 @@ export function LearnerCourseEnquiriesPage() {
                       </div>
                       <Badge variant={status.variant} className="shrink-0">{status.label}</Badge>
                     </CardHeader>
-                    <CardContent className="space-y-5 pt-4 sm:pt-5">
-                      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <CardContent className="space-y-4">
+                      <dl className="grid gap-x-4 gap-y-3 border-y border-ink-200 py-3 sm:grid-cols-2 xl:grid-cols-4">
                         {[
                           ['Category', enrollment.courseCategory],
                           ['Duration', enrollment.courseDuration],
@@ -309,9 +281,9 @@ export function LearnerCourseEnquiriesPage() {
                             `${enrollment.courseCurrency} ${new Intl.NumberFormat('en-KE', { maximumFractionDigits: 2 }).format(enrollment.coursePriceAmount)}${enrollment.coursePricingType === 'hourly' ? '/hour' : ''}`,
                           ],
                         ].map(([label, value]) => (
-                          <div key={label} className="min-w-0 rounded-lg bg-ink-100/50 px-3 py-2.5">
+                          <div key={label} className="min-w-0">
                             <dt className="text-xs font-medium text-ink-300">{label}</dt>
-                            <dd className="mt-1 break-words text-sm font-medium capitalize text-ink">{value}</dd>
+                            <dd className="mt-0.5 break-words text-sm font-medium capitalize text-ink">{value}</dd>
                           </div>
                         ))}
                       </dl>
@@ -324,10 +296,10 @@ export function LearnerCourseEnquiriesPage() {
                         </p>
                       </div>
                     </CardContent>
-                    <CardFooter>
+                    <CardFooter className="border-0 py-0">
                       {enrollment.mentorId && (
                         <Link href={`/mentors/${encodeURIComponent(enrollment.mentorId)}`}>
-                          <Button size="sm" variant="secondary" className="min-h-11">View mentor profile</Button>
+                          <Button size="sm" variant="ghost" className="min-h-11">View mentor profile</Button>
                         </Link>
                       )}
                       {enrollment.conversationId && (
@@ -383,7 +355,7 @@ export function LearnerCourseEnquiriesPage() {
               <Card
                 key={enquiry.id}
                 id={`enquiry-${enquiry.id}`}
-                className={highlighted ? 'border-brand-700 ring-1 ring-brand-800/50' : ''}
+                className={highlighted ? 'border-ink-300' : ''}
               >
                 <CardHeader className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -416,9 +388,9 @@ export function LearnerCourseEnquiriesPage() {
                     <p className="text-sm text-ink-400">Your mentor can reply to this enquiry here.</p>
                   ) : null}
                 </CardContent>
-                <CardFooter>
+                <CardFooter className="border-0 pt-0">
                   <Link href={`/mentors/${encodeURIComponent(enquiry.mentorId)}`}>
-                    <Button size="sm" variant="secondary" className="min-h-11">View mentor profile</Button>
+                    <Button size="sm" variant="ghost" className="min-h-11">View mentor profile</Button>
                   </Link>
                   <Link
                     href={

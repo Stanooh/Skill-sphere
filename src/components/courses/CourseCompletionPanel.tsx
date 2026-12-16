@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Clock3, RotateCcw } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Clock3, RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -194,7 +194,7 @@ export function CourseCompletionPanel({
         className="scroll-mt-24 flex min-h-24 items-center justify-center gap-3 text-sm text-ink-300"
         role="status"
       >
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-800 border-t-transparent" />
         Loading completion status…
       </div>
     );
@@ -205,7 +205,11 @@ export function CourseCompletionPanel({
       <div
         id={`enrollment-completion-${enrollment.id}`}
         tabIndex={-1}
-        className="scroll-mt-24 space-y-2 rounded-xl border border-ink-200 p-4"
+        className={`scroll-mt-24 space-y-2 ${
+          viewerRole === 'learner'
+            ? 'rounded-lg border-l-2 border-rose-400 bg-ink-100/35 p-4'
+            : 'rounded-xl border border-ink-200 p-4'
+        }`}
         role="alert"
       >
         <p className="text-sm text-ink-400">Course completion status could not be loaded.</p>
@@ -239,7 +243,11 @@ export function CourseCompletionPanel({
     <section
       id={`enrollment-completion-${enrollment.id}`}
       tabIndex={-1}
-      className="scroll-mt-24 space-y-4 rounded-xl border border-ink-200 bg-ink-100/35 p-4 sm:p-5"
+      className={`scroll-mt-24 space-y-4 ${
+        viewerRole === 'learner'
+          ? 'border-t border-ink-200 pt-5'
+          : 'rounded-xl border border-ink-200 bg-ink-100/35 p-4 sm:p-5'
+      }`}
       aria-label="Course completion review"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -254,41 +262,68 @@ export function CourseCompletionPanel({
         ) : pendingRequest ? (
           <Badge variant="amber">Awaiting mentor review</Badge>
         ) : eligibility.eligible ? (
-          <Badge variant="brand">Eligible for final review</Badge>
+          <Badge variant={viewerRole === 'learner' ? 'outline' : 'brand'}>Eligible for final review</Badge>
         ) : (
           <Badge variant="gray">Not yet eligible</Badge>
         )}
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div className="rounded-lg bg-ink-800/75 px-3 py-2.5">
-          <p className="text-xs font-medium text-ink-300">Required milestones</p>
-          <p className="mt-1 text-sm font-semibold text-ink">
-            {eligibility.approvedRequiredMilestoneCount} / {eligibility.requiredMilestoneCount} approved
+      {viewerRole === 'learner' ? (
+        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <p className="text-ink-300">
+            <span className="text-ink-400">Required milestones:</span>{' '}
+            <span className="font-semibold text-ink">
+              {eligibility.approvedRequiredMilestoneCount} / {eligibility.requiredMilestoneCount} approved
+            </span>
           </p>
+          <p className="text-ink-300">
+            <span className="text-ink-400">Optional milestones:</span>{' '}
+            <span className="font-semibold text-ink">{eligibility.optionalMilestoneCount}</span>
+          </p>
+          {eligibility.requiredMilestoneCount === 0 && (
+            <p className="text-sm text-amber-200">
+              Your mentor must configure required milestones before a completion review can be requested.
+            </p>
+          )}
+          {!eligibility.eligible && eligibility.requiredMilestoneCount > 0 && (
+            <p className="text-sm text-ink-300">
+              {outstanding > 0
+                ? `${outstanding} required ${outstanding === 1 ? 'milestone remains' : 'milestones remain'} for approval.`
+                : 'Course milestone eligibility is being refreshed.'}
+            </p>
+          )}
         </div>
-        <div className="rounded-lg bg-ink-800/75 px-3 py-2.5">
-          <p className="text-xs font-medium text-ink-300">Optional milestones</p>
-          <p className="mt-1 text-sm font-semibold text-ink">{eligibility.optionalMilestoneCount}</p>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-lg bg-ink-800/75 px-3 py-2.5">
+            <p className="text-xs font-medium text-ink-300">Required milestones</p>
+            <p className="mt-1 text-sm font-semibold text-ink">
+              {eligibility.approvedRequiredMilestoneCount} / {eligibility.requiredMilestoneCount} approved
+            </p>
+          </div>
+          <div className="rounded-lg bg-ink-800/75 px-3 py-2.5">
+            <p className="text-xs font-medium text-ink-300">Optional milestones</p>
+            <p className="mt-1 text-sm font-semibold text-ink">{eligibility.optionalMilestoneCount}</p>
+          </div>
+          {eligibility.requiredMilestoneCount === 0 && (
+            <p className="text-sm text-amber-200 sm:col-span-2">
+              The mentor must configure at least one required milestone before final completion review can be requested.
+            </p>
+          )}
+          {!eligibility.eligible && eligibility.requiredMilestoneCount > 0 && (
+            <p className="text-sm text-ink-400 sm:col-span-2">
+              {outstanding > 0
+                ? `${outstanding} required ${outstanding === 1 ? 'milestone remains' : 'milestones remain'} for approval.`
+                : 'Course milestone eligibility is being refreshed.'}
+            </p>
+          )}
         </div>
-        {eligibility.requiredMilestoneCount === 0 && (
-          <p className="text-sm text-amber-200 sm:col-span-2">
-            The mentor must configure at least one required milestone before final completion review can be requested.
-          </p>
-        )}
-        {!eligibility.eligible && eligibility.requiredMilestoneCount > 0 && (
-          <p className="text-sm text-ink-400 sm:col-span-2">
-            {outstanding > 0
-              ? `${outstanding} required ${outstanding === 1 ? 'milestone remains' : 'milestones remain'} for approval.`
-              : 'Course milestone eligibility is being refreshed.'}
-          </p>
-        )}
-      </div>
+      )}
 
       {viewerRole === 'learner' && (
         <>
           {eligibility.completionApproved ? (
-            <div className="flex items-start gap-3 rounded-lg border border-emerald-800 bg-emerald-950/30 p-4">
+            <div className="flex items-start gap-3 rounded-lg bg-emerald-950/25 p-4">
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
               <div>
                 <p className="font-semibold text-emerald-200">Your course completion was approved</p>
@@ -300,7 +335,7 @@ export function CourseCompletionPanel({
               </div>
             </div>
           ) : pendingRequest ? (
-            <div className="flex items-start gap-3 rounded-lg border border-amber-800 bg-amber-950/30 p-4">
+            <div className="flex items-start gap-3 rounded-lg bg-amber-950/25 p-4">
               <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
               <div>
                 <p className="font-semibold text-amber-200">Your completion review is awaiting mentor review</p>
@@ -310,51 +345,49 @@ export function CourseCompletionPanel({
               </div>
             </div>
           ) : latestRejected ? (
-            <div className="space-y-4 rounded-lg border border-rose-800 bg-rose-950/25 p-4" role="status">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-rose-200">Previous completion request rejected</p>
+            <div className="space-y-4 py-1" role="status">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h4 className="text-base font-semibold text-ink">Previous completion request rejected</h4>
                 <Badge variant="red">Rejected</Badge>
+                {latest.reviewedAt && (
+                  <p className="w-full text-sm text-ink-400 sm:w-auto">
+                    Reviewed {new Date(latest.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                  </p>
+                )}
               </div>
               <p className="text-sm leading-6 text-ink-300">
                 Review your mentor’s feedback and correct any outstanding work. Rejecting final completion does not
                 automatically change the status of your milestones; check each milestone’s status and its own feedback.
               </p>
               {latest.mentorFeedback && (
-                <div className="rounded-lg bg-ink-900/50 p-3">
+                <blockquote className="rounded-r-lg border-l-2 border-rose-400 bg-ink-900/70 px-4 py-3">
                   <p className="text-xs font-semibold text-ink-300">Mentor feedback</p>
-                  <p className="mt-1 whitespace-pre-line text-sm leading-6 text-ink-200">{latest.mentorFeedback}</p>
-                </div>
-              )}
-              {latest.reviewedAt && (
-                <p className="text-xs text-ink-400">
-                  Reviewed {new Date(latest.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
-                </p>
+                  <p className="mt-1 whitespace-pre-line break-words text-sm leading-6 text-ink">{latest.mentorFeedback}</p>
+                </blockquote>
               )}
               {latestRevisions.length > 0 ? (
-                <div className="rounded-lg border border-amber-800 bg-amber-950/25 p-3">
-                  <p className="text-xs font-semibold text-amber-200">Milestones requiring revision</p>
-                  <ul className="mt-2 space-y-2 text-sm text-ink-300">
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-ink">Milestones requiring revision</p>
+                  <ul className="space-y-2 text-sm text-ink-300">
                     {latestRevisions.map((revision) => (
-                      <li key={revision.id} className="rounded-lg bg-ink-900/40 p-2">
-                        <span className="font-semibold text-ink-200">
+                      <li key={revision.id} className="border-l-2 border-amber-500/70 pl-3">
+                        <a
+                          href={`#enrollment-milestone-${encodeURIComponent(revision.enrollmentMilestoneId)}`}
+                          className="min-h-11 break-words py-1 font-semibold text-ink hover:text-brand-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+                        >
                           {milestoneTitle(revision.enrollmentMilestoneId)}
-                        </span>
-                        {revision.revisionInstructions && (
-                          <span className="mt-1 block whitespace-pre-line text-ink-300">
-                            {revision.revisionInstructions}
-                          </span>
-                        )}
+                        </a>
                       </li>
                     ))}
                   </ul>
                 </div>
               ) : (
-                <p className="text-sm text-ink-400">
+                <p className="rounded-lg bg-ink-100/45 px-3 py-2.5 text-sm leading-6 text-ink-300">
                   No milestone was associated with this decision. If the feedback refers to particular evidence, message
                   your mentor to clarify rather than guessing which milestone they meant.
                 </p>
               )}
-              <div className="space-y-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <Link
                   href={`/learner/course-enquiries?enrollmentId=${encodeURIComponent(enrollment.id)}&completionRequestId=${encodeURIComponent(latest.id)}#${latestRevisions[0] ? `enrollment-milestone-${encodeURIComponent(latestRevisions[0].enrollmentMilestoneId)}` : `enrollment-milestones-${encodeURIComponent(enrollment.id)}`}`}
                 >
@@ -365,36 +398,43 @@ export function CourseCompletionPanel({
                     <Button className="w-full sm:w-auto" variant="secondary">Ask mentor to identify the milestone</Button>
                   </Link>
                 )}
-                <p className="text-sm text-ink-400">
-                  {eligibility.eligible
-                    ? 'Your required milestones remain approved. After reviewing the feedback, you can request another final review.'
-                    : 'If a required milestone needs revision, resubmit it below and wait for mentor approval before requesting another final review.'}
-                </p>
+                {eligibility.eligible && enrollment.status === 'active' && (
+                  <Button variant="secondary" onClick={() => setConfirmOpen(true)}>
+                    Request Completion Review
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={loading}
+                  onClick={() => void load()}
+                  className="sm:ml-auto"
+                >
+                  Refresh eligibility
+                </Button>
               </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={loading}
-                onClick={() => void load()}
-              >
-                Refresh eligibility
-              </Button>
-              <Button
-                variant="primary"
-                onClick={() => setConfirmOpen(true)}
-                disabled={!eligibility.eligible || enrollment.status !== 'active'}
-              >
-                Request Completion Review
-              </Button>
+              <p className="text-sm leading-6 text-ink-400">
+                {eligibility.eligible
+                  ? enrollment.status === 'active'
+                    ? 'Your required milestones remain approved. After reviewing the feedback, you can request another final review.'
+                    : 'This enrolment is not active, so another completion request cannot be submitted.'
+                  : eligibility.requiredMilestoneCount === 0
+                    ? 'Ask your mentor to add required milestones before requesting another final review.'
+                    : outstanding > 0
+                      ? 'Resubmit outstanding required work and wait for mentor approval before requesting another final review.'
+                      : 'Eligibility is being refreshed. Use Refresh eligibility to check again.'}
+              </p>
             </div>
           ) : (
-            <Button
-              onClick={() => setConfirmOpen(true)}
-              disabled={!eligibility.eligible || enrollment.status !== 'active'}
-              className="min-h-11 gap-1"
-            >
-              <RotateCcw className="h-4 w-4" />Request Completion Review
-            </Button>
+            eligibility.eligible && enrollment.status === 'active' ? (
+              <Button onClick={() => setConfirmOpen(true)} className="min-h-11 gap-1">
+                <RotateCcw className="h-4 w-4" />Request Completion Review
+              </Button>
+            ) : eligibility.eligible ? (
+              <p className="text-sm leading-6 text-ink-300">
+                This enrolment is not active, so a completion request cannot be submitted.
+              </p>
+            ) : null
           )}
         </>
       )}
@@ -542,13 +582,17 @@ export function CourseCompletionPanel({
       )}
 
       {history.length > 0 && (
-        <details className="text-sm">
-          <summary className="min-h-11 cursor-pointer py-2 font-medium text-ink-300">
-            Completion request history ({history.length})
+        <details className="group border-t border-ink-200 pt-3 text-sm">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 font-medium text-ink marker:hidden [&::-webkit-details-marker]:hidden">
+            <span>Completion request history</span>
+            <span className="flex shrink-0 items-center gap-2">
+              <Badge variant="outline">{history.length} {history.length === 1 ? 'request' : 'requests'}</Badge>
+              <ChevronDown className="h-4 w-4 text-ink-300 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </span>
           </summary>
-          <div className="space-y-2">
+          <div className="divide-y divide-ink-200">
             {history.map((request) => (
-              <div key={request.id} className="rounded-lg bg-ink-900/40 p-3">
+              <article key={request.id} className="space-y-2 py-4 first:pt-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge
                     variant={request.status === 'approved' ? 'green' : request.status === 'rejected' ? 'red' : 'amber'}
@@ -559,12 +603,12 @@ export function CourseCompletionPanel({
                         ? 'Approved'
                         : 'Rejected'}
                   </Badge>
-                  <span className="text-xs text-ink-400">
+                  <time className="text-xs text-ink-400" dateTime={request.requestedAt}>
                     Requested {new Date(request.requestedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
-                  </span>
+                  </time>
                 </div>
                 {request.mentorFeedback && (
-                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink-300">{request.mentorFeedback}</p>
+                  <p className="whitespace-pre-line break-words text-sm leading-6 text-ink-300">{request.mentorFeedback}</p>
                 )}
                 {revisionAssignments
                   .filter((revision) => revision.completionRequestId === request.id)
@@ -627,11 +671,11 @@ export function CourseCompletionPanel({
                   })()
                 )}
                 {request.reviewedAt && (
-                  <p className="mt-2 text-xs text-ink-400">
-                    Reviewed {new Date(request.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                  <p className="text-xs text-ink-400">
+                    Reviewed <time dateTime={request.reviewedAt}>{new Date(request.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}</time>
                   </p>
                 )}
-              </div>
+              </article>
             ))}
           </div>
         </details>
