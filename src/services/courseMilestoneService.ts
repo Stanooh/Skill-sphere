@@ -4,6 +4,8 @@ import type {
   CourseMilestoneStatus,
   CourseMilestoneSubmission,
   CourseMilestoneTemplate,
+  CourseCompletionMilestoneRevision,
+  EnrollmentMilestoneOption,
   EnrollmentMilestone,
   CourseCompletionEligibility,
   CourseCompletionRequest,
@@ -227,6 +229,38 @@ export async function getEnrollmentMilestones(enrollmentId: string): Promise<Enr
   }));
 }
 
+export async function getEnrollmentMilestoneOptions(
+  enrollmentId: string,
+): Promise<EnrollmentMilestoneOption[]> {
+  const { data, error } = await createClient()
+    .from('enrollment_milestones')
+    .select('id,title_snapshot,position,is_required,status')
+    .eq('enrollment_id', enrollmentId)
+    .order('position', { ascending: true });
+
+  if (error) throw new Error(getErrorMessage(error, 'Could not load course milestones.'));
+  if (!Array.isArray(data)) throw new Error('Could not read course milestones. Refresh and try again.');
+  return data.map((row) => {
+    if (
+      !isRecord(row)
+      || typeof row.id !== 'string'
+      || typeof row.title_snapshot !== 'string'
+      || typeof row.position !== 'number'
+      || typeof row.is_required !== 'boolean'
+      || !isMilestoneStatus(row.status)
+    ) {
+      throw new Error('Could not read course milestones. Refresh and try again.');
+    }
+    return {
+      id: row.id,
+      title: row.title_snapshot,
+      position: row.position,
+      isRequired: row.is_required,
+      status: row.status,
+    };
+  });
+}
+
 export async function startCourseMilestone(milestoneId: string): Promise<void> {
   const { error } = await createClient().rpc('start_course_milestone', {
     p_enrollment_milestone_id: milestoneId,
@@ -422,6 +456,7 @@ export async function approveCourseCompletion(
 export async function rejectCourseCompletion(
   requestId: string,
   feedback: string,
+  enrollmentMilestoneId?: string | null,
 ): Promise<{ notificationSent: boolean }> {
   const trimmedFeedback = feedback.trim();
   if (trimmedFeedback.length < 20 || trimmedFeedback.length > 4000) {
@@ -430,6 +465,7 @@ export async function rejectCourseCompletion(
   const { data, error } = await createClient().rpc('reject_course_completion', {
     p_request_id: requestId,
     p_feedback: trimmedFeedback,
+    p_enrollment_milestone_id: enrollmentMilestoneId ?? null,
   });
   if (error) throw new Error(getErrorMessage(error, 'Could not reject course completion.'));
   if (
@@ -441,6 +477,60 @@ export async function rejectCourseCompletion(
     throw new Error('Could not confirm the rejection result. Refresh the completion history before retrying.');
   }
   return { notificationSent: data.notification_sent };
+}
+
+export async function assignCourseCompletionMilestoneRevision(
+  requestId: string,
+  enrollmentMilestoneId: string,
+): Promise<string> {
+  const { data, error } = await createClient().rpc('assign_course_completion_milestone_revision', {
+    p_request_id: requestId,
+    p_enrollment_milestone_id: enrollmentMilestoneId,
+  });
+  if (error) {
+    throw new Error(getErrorMessage(error, 'Could not assign completion feedback to this milestone.'));
+  }
+  if (typeof data !== 'string') {
+    throw new Error('Could not confirm the milestone revision assignment. Refresh and try again.');
+  }
+  return data;
+}
+
+export async function getCourseCompletionMilestoneRevisions(
+  requestIds: string[],
+): Promise<CourseCompletionMilestoneRevision[]> {
+  if (requestIds.length === 0) return [];
+  const { data, error } = await createClient()
+    .from('course_completion_milestone_revisions')
+    .select('id,completion_request_id,enrollment_milestone_id,assigned_by,assigned_at')
+    .in('completion_request_id', requestIds)
+    .order('assigned_at', { ascending: true });
+
+  if (error) {
+    throw new Error(getErrorMessage(error, 'Could not load completion feedback assignments.'));
+  }
+  if (!Array.isArray(data)) {
+    throw new Error('Could not read completion feedback assignments. Refresh and try again.');
+  }
+  return data.map((row) => {
+    if (
+      !isRecord(row)
+      || typeof row.id !== 'string'
+      || typeof row.completion_request_id !== 'string'
+      || typeof row.enrollment_milestone_id !== 'string'
+      || (typeof row.assigned_by !== 'string' && row.assigned_by !== null)
+      || typeof row.assigned_at !== 'string'
+    ) {
+      throw new Error('Could not read completion feedback assignments. Refresh and try again.');
+    }
+    return {
+      id: row.id,
+      completionRequestId: row.completion_request_id,
+      enrollmentMilestoneId: row.enrollment_milestone_id,
+      assignedBy: row.assigned_by,
+      assignedAt: row.assigned_at,
+    };
+  });
 }
 
 function parseCompletionRequest(row: unknown): CourseCompletionRequest {

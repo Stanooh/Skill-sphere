@@ -259,6 +259,22 @@ export interface EnrollmentMilestone extends CourseMilestoneTemplate {
   submissions: CourseMilestoneSubmission[];
 }
 
+export interface EnrollmentMilestoneOption {
+  id: string;
+  title: string;
+  position: number;
+  isRequired: boolean;
+  status: CourseMilestoneStatus;
+}
+
+export interface CourseCompletionMilestoneRevision {
+  id: string;
+  completionRequestId: string;
+  enrollmentMilestoneId: string;
+  assignedBy: string | null;
+  assignedAt: string;
+}
+
 export type CourseCompletionRequestStatus = 'pending_review' | 'approved' | 'rejected';
 
 export interface CourseCompletionEligibility {

@@ -12,9 +12,17 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { getCourseCompletionRequest } from '@/services/courseMilestoneService';
+import {
+  getCourseCompletionMilestoneRevisions,
+  getCourseCompletionRequest,
+} from '@/services/courseMilestoneService';
 import { getLearnerCourseEnrollments, getLearnerCourseEnquiries } from '@/services/courseService';
-import type { CourseCompletionRequest, CourseEnrollment, CourseEnquiry } from '@/types';
+import type {
+  CourseCompletionMilestoneRevision,
+  CourseCompletionRequest,
+  CourseEnrollment,
+  CourseEnquiry,
+} from '@/types';
 
 function statusLabel(enquiry: CourseEnquiry): { label: string; variant: 'amber' | 'green' | 'gray' } {
   if (enquiry.status === 'accepted') return { label: 'Officially enrolled', variant: 'green' };
@@ -38,6 +46,7 @@ export function LearnerCourseEnquiriesPage() {
   const [enquiries, setEnquiries] = useState<CourseEnquiry[]>([]);
   const [enrollments, setEnrollments] = useState<CourseEnrollment[]>([]);
   const [completionFocus, setCompletionFocus] = useState<CourseCompletionRequest | null>(null);
+  const [completionRevisions, setCompletionRevisions] = useState<CourseCompletionMilestoneRevision[]>([]);
   const [focusedEnrollmentId, setFocusedEnrollmentId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -55,10 +64,14 @@ export function LearnerCourseEnquiriesPage() {
         ? await getCourseCompletionRequest(completionRequestId)
         : null;
       const ownedCompletion = requestedCompletion?.learnerId === user.id ? requestedCompletion : null;
+      const nextCompletionRevisions = ownedCompletion?.status === 'rejected'
+        ? await getCourseCompletionMilestoneRevisions([ownedCompletion.id])
+        : [];
       const targetEnrollmentId = ownedCompletion?.enrollmentId ?? requestedEnrollmentId;
       setEnquiries(nextEnquiries);
       setEnrollments(nextEnrollments);
       setCompletionFocus(ownedCompletion);
+      setCompletionRevisions(nextCompletionRevisions);
       setFocusedEnrollmentId(
         targetEnrollmentId && nextEnrollments.some((enrollment) => enrollment.id === targetEnrollmentId)
           ? targetEnrollmentId
@@ -85,11 +98,14 @@ export function LearnerCourseEnquiriesPage() {
 
   useEffect(() => {
     if (loading || !focusedEnrollmentId) return;
+    const firstRevision = completionRevisions[0];
     const targetId = completionFocus?.status === 'rejected'
-      ? `enrollment-milestones-${focusedEnrollmentId}`
+      ? firstRevision
+        ? `enrollment-milestone-${firstRevision.enrollmentMilestoneId}`
+        : `enrollment-milestones-${focusedEnrollmentId}`
       : `enrollment-completion-${focusedEnrollmentId}`;
     document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [completionFocus?.id, completionFocus?.status, focusedEnrollmentId, loading]);
+  }, [completionFocus?.id, completionFocus?.status, completionRevisions, focusedEnrollmentId, loading]);
 
   if (!user) return null;
 
@@ -143,6 +159,9 @@ export function LearnerCourseEnquiriesPage() {
                   ? {
                     feedback: completionFocus.mentorFeedback,
                     reviewedAt: completionFocus.reviewedAt,
+                    revisions: completionRevisions.filter(
+                      (revision) => revision.completionRequestId === completionFocus.id,
+                    ),
                   }
                   : undefined;
                 return (

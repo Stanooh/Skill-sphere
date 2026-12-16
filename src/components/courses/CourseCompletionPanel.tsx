@@ -8,13 +8,22 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/context/ToastContext';
 import {
+  assignCourseCompletionMilestoneRevision,
   approveCourseCompletion,
   getCourseCompletionEligibility,
+  getCourseCompletionMilestoneRevisions,
   getEnrollmentCompletionRequests,
+  getEnrollmentMilestoneOptions,
   rejectCourseCompletion,
   requestCourseCompletion,
 } from '@/services/courseMilestoneService';
-import type { CourseCompletionEligibility, CourseCompletionRequest, CourseEnrollment } from '@/types';
+import type {
+  CourseCompletionEligibility,
+  CourseCompletionMilestoneRevision,
+  CourseCompletionRequest,
+  CourseEnrollment,
+  EnrollmentMilestoneOption,
+} from '@/types';
 
 interface CourseCompletionPanelProps {
   enrollment: CourseEnrollment;
@@ -28,23 +37,33 @@ export function CourseCompletionPanel({
   const { show } = useToast();
   const [eligibility, setEligibility] = useState<CourseCompletionEligibility | null>(null);
   const [history, setHistory] = useState<CourseCompletionRequest[]>([]);
+  const [milestoneOptions, setMilestoneOptions] = useState<EnrollmentMilestoneOption[]>([]);
+  const [revisionAssignments, setRevisionAssignments] = useState<CourseCompletionMilestoneRevision[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mentorNotes, setMentorNotes] = useState('');
   const [rejectionFeedback, setRejectionFeedback] = useState('');
+  const [selectedMilestoneId, setSelectedMilestoneId] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(false);
     try {
-      const [nextEligibility, nextHistory] = await Promise.all([
+      const [nextEligibility, nextHistory, nextMilestoneOptions] = await Promise.all([
         getCourseCompletionEligibility(enrollment.id),
         getEnrollmentCompletionRequests(enrollment.id),
+        getEnrollmentMilestoneOptions(enrollment.id),
       ]);
+      const rejectedRequestIds = nextHistory
+        .filter((request) => request.status === 'rejected')
+        .map((request) => request.id);
+      const nextRevisionAssignments = await getCourseCompletionMilestoneRevisions(rejectedRequestIds);
       setEligibility(nextEligibility);
       setHistory(nextHistory);
+      setMilestoneOptions(nextMilestoneOptions);
+      setRevisionAssignments(nextRevisionAssignments);
     } catch (error) {
       setLoadError(true);
       show(error instanceof Error ? error.message : 'Could not load course completion status.', 'error');
@@ -108,17 +127,48 @@ export function CourseCompletionPanel({
     if (!pendingRequest) return;
     setBusy(true);
     try {
-      const result = await rejectCourseCompletion(pendingRequest.id, rejectionFeedback);
+      const selectedMilestone = milestoneOptions.find((milestone) => milestone.id === selectedMilestoneId);
+      const result = await rejectCourseCompletion(
+        pendingRequest.id,
+        rejectionFeedback,
+        selectedMilestoneId || null,
+      );
       setRejectionFeedback('');
+      setSelectedMilestoneId('');
       show(
         result.notificationSent
-          ? 'Completion review rejected and feedback sent to the learner.'
-          : 'Completion review rejected and recorded, but the learner notification could not be delivered. Please notify them directly.',
+          ? selectedMilestone
+            ? `Completion review rejected. Feedback was assigned to ${selectedMilestone.title} and sent to the learner.`
+            : 'Completion review rejected and feedback sent to the learner.'
+          : selectedMilestone
+            ? `Completion review rejected and ${selectedMilestone.title} was returned for revision, but the learner notification could not be delivered. Please notify them directly.`
+            : 'Completion review rejected and recorded, but the learner notification could not be delivered. Please notify them directly.',
         result.notificationSent ? 'success' : 'error',
       );
       await load();
     } catch (error) {
       show(error instanceof Error ? error.message : 'Could not reject course completion.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAssignRevision = async (request: CourseCompletionRequest) => {
+    if (!selectedMilestoneId) return;
+    setBusy(true);
+    try {
+      const selectedMilestone = milestoneOptions.find((milestone) => milestone.id === selectedMilestoneId);
+      await assignCourseCompletionMilestoneRevision(request.id, selectedMilestoneId);
+      setSelectedMilestoneId('');
+      show(
+        selectedMilestone
+          ? `Feedback assigned to ${selectedMilestone.title}. The learner can now revise it.`
+          : 'Completion feedback assigned to the selected milestone.',
+        'success',
+      );
+      await load();
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Could not assign completion feedback to this milestone.', 'error');
     } finally {
       setBusy(false);
     }
@@ -159,6 +209,19 @@ export function CourseCompletionPanel({
   const latestRejected = latest?.status === 'rejected'
     && !pendingRequest
     && !eligibility.completionApproved;
+  const latestRevisions = latest
+    ? revisionAssignments.filter((revision) => revision.completionRequestId === latest.id)
+    : [];
+  const latestAssignedMilestoneIds = new Set(
+    latestRevisions.map((revision) => revision.enrollmentMilestoneId),
+  );
+  const latestAssignableMilestones = milestoneOptions.filter(
+    (milestone) => milestone.isRequired
+      && milestone.status !== 'submitted'
+      && !latestAssignedMilestoneIds.has(milestone.id),
+  );
+  const milestoneTitle = (milestoneId: string) =>
+    milestoneOptions.find((milestone) => milestone.id === milestoneId)?.title ?? 'Course milestone';
 
   return (
     <section
@@ -253,18 +316,46 @@ export function CourseCompletionPanel({
                   Reviewed {new Date(latest.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
                 </p>
               )}
+              {latestRevisions.length > 0 ? (
+                <div className="rounded-lg border border-amber-800 bg-amber-950/25 p-3">
+                  <p className="text-xs font-semibold text-amber-200">Feedback assigned to these milestones</p>
+                  <ul className="mt-1 list-inside list-disc text-sm text-ink-300">
+                    {latestRevisions.map((revision) => (
+                      <li key={revision.id}>{milestoneTitle(revision.enrollmentMilestoneId)}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="text-sm text-ink-400">
+                  No milestone was associated with this decision. If the feedback refers to particular evidence, message
+                  your mentor to clarify rather than guessing which milestone they meant.
+                </p>
+              )}
               <div className="space-y-3">
                 <Link
-                  href={`/learner/course-enquiries?enrollmentId=${encodeURIComponent(enrollment.id)}&completionRequestId=${encodeURIComponent(latest.id)}#enrollment-milestones-${encodeURIComponent(enrollment.id)}`}
+                  href={`/learner/course-enquiries?enrollmentId=${encodeURIComponent(enrollment.id)}&completionRequestId=${encodeURIComponent(latest.id)}#${latestRevisions[0] ? `enrollment-milestone-${encodeURIComponent(latestRevisions[0].enrollmentMilestoneId)}` : `enrollment-milestones-${encodeURIComponent(enrollment.id)}`}`}
                 >
                   <Button className="w-full sm:w-auto">Address Feedback &amp; Resubmit</Button>
                 </Link>
+                {!latestRevisions.length && enrollment.conversationId && (
+                  <Link href={`/learner/messages?conversationId=${encodeURIComponent(enrollment.conversationId)}`}>
+                    <Button className="w-full sm:w-auto" variant="secondary">Ask mentor to identify the milestone</Button>
+                  </Link>
+                )}
                 <p className="text-sm text-ink-400">
                   {eligibility.eligible
                     ? 'Your required milestones remain approved. After reviewing the feedback, you can request another final review.'
                     : 'If a required milestone needs revision, resubmit it below and wait for mentor approval before requesting another final review.'}
                 </p>
               </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={loading}
+                onClick={() => void load()}
+              >
+                Refresh eligibility
+              </Button>
               <Button
                 variant="secondary"
                 onClick={() => setConfirmOpen(true)}
@@ -318,6 +409,25 @@ export function CourseCompletionPanel({
               placeholder="Explain what the learner must address before requesting review again."
             />
           </label>
+          <label className="block text-sm font-medium text-ink-300">
+            Milestone this feedback applies to (optional)
+            <select
+              className="input mt-1"
+              value={selectedMilestoneId}
+              onChange={(event) => setSelectedMilestoneId(event.target.value)}
+            >
+              <option value="">General course-completion feedback</option>
+              {milestoneOptions.filter((milestone) => milestone.isRequired && milestone.status !== 'submitted').map((milestone) => (
+                <option key={milestone.id} value={milestone.id}>
+                  {milestone.position + 1}. {milestone.title} ({milestone.status.replace('_', ' ')})
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-xs font-normal text-ink-400">
+              Select a required milestone only when your feedback specifically applies to it. An approved milestone will
+              be returned for revision without deleting its earlier submission.
+            </span>
+          </label>
           <Button
             size="sm"
             variant="destructive"
@@ -327,6 +437,43 @@ export function CourseCompletionPanel({
           >
             Reject completion
           </Button>
+        </div>
+      )}
+
+      {viewerRole === 'mentor' && latestRejected && latest && latestAssignableMilestones.length > 0 && (
+        <div className="space-y-3 rounded-xl border border-amber-900/70 bg-amber-950/20 p-4">
+          <div>
+            <p className="font-semibold text-amber-200">Associate prior rejection feedback with a milestone</p>
+            <p className="mt-1 text-sm leading-5 text-ink-400">
+              Use this for an existing rejection that did not have a milestone selected. The association is recorded
+              separately; if the selected milestone was approved, it will be returned for revision without deleting its
+              submission history.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <select
+              className="input min-w-0 flex-1"
+              value={selectedMilestoneId}
+              onChange={(event) => setSelectedMilestoneId(event.target.value)}
+              aria-label="Milestone associated with the latest completion rejection"
+            >
+              <option value="">Select milestone…</option>
+              {latestAssignableMilestones.map((milestone) => (
+                <option key={milestone.id} value={milestone.id}>
+                  {milestone.position + 1}. {milestone.title} ({milestone.status.replace('_', ' ')})
+                </option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={busy}
+              disabled={!selectedMilestoneId || !latestAssignableMilestones.some((milestone) => milestone.id === selectedMilestoneId)}
+              onClick={() => void handleAssignRevision(latest)}
+            >
+              Assign for revision
+            </Button>
+          </div>
         </div>
       )}
 
@@ -354,6 +501,61 @@ export function CourseCompletionPanel({
                 </div>
                 {request.mentorFeedback && (
                   <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink-300">{request.mentorFeedback}</p>
+                )}
+                {revisionAssignments
+                  .filter((revision) => revision.completionRequestId === request.id)
+                  .map((revision) => (
+                    <p key={revision.id} className="mt-2 text-xs text-amber-200">
+                      Feedback assigned to {milestoneTitle(revision.enrollmentMilestoneId)} ·{' '}
+                      {new Date(revision.assignedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                    </p>
+                  ))}
+                {viewerRole === 'mentor' && request.status === 'rejected' && request.id !== latest?.id && (
+                  (() => {
+                    const assignedMilestoneIds = new Set(
+                      revisionAssignments
+                        .filter((revision) => revision.completionRequestId === request.id)
+                        .map((revision) => revision.enrollmentMilestoneId),
+                    );
+                    const assignableMilestones = milestoneOptions.filter(
+                      (milestone) =>                       milestone.isRequired
+                      && milestone.status !== 'submitted'
+                      && !assignedMilestoneIds.has(milestone.id),
+                    );
+                    if (assignableMilestones.length === 0) return null;
+                    return (
+                      <div className="mt-3 space-y-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-3">
+                        <p className="text-xs leading-5 text-ink-400">
+                          Link this existing rejection to a milestone only if the feedback specifically applies to it.
+                          This is recorded separately and preserves the completion decision history.
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <select
+                            className="input min-w-0 flex-1"
+                            value={selectedMilestoneId}
+                            onChange={(event) => setSelectedMilestoneId(event.target.value)}
+                            aria-label="Milestone associated with this rejection"
+                          >
+                            <option value="">Select milestone…</option>
+                            {assignableMilestones.map((milestone) => (
+                              <option key={milestone.id} value={milestone.id}>
+                                {milestone.position + 1}. {milestone.title} ({milestone.status.replace('_', ' ')})
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={busy}
+                            disabled={!selectedMilestoneId || !assignableMilestones.some((milestone) => milestone.id === selectedMilestoneId)}
+                            onClick={() => void handleAssignRevision(request)}
+                          >
+                            Assign for revision
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()
                 )}
                 {request.reviewedAt && (
                   <p className="mt-2 text-xs text-ink-400">

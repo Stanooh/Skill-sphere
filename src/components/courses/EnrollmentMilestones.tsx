@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Paperclip, Play, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -12,7 +12,12 @@ import {
   startCourseMilestone,
   submitCourseMilestone,
 } from '@/services/courseMilestoneService';
-import type { CourseEnrollment, CourseMilestoneStatus, EnrollmentMilestone } from '@/types';
+import type {
+  CourseCompletionMilestoneRevision,
+  CourseEnrollment,
+  CourseMilestoneStatus,
+  EnrollmentMilestone,
+} from '@/types';
 
 interface EnrollmentMilestonesProps {
   enrollment: CourseEnrollment;
@@ -20,6 +25,7 @@ interface EnrollmentMilestonesProps {
   completionFeedback?: {
     feedback: string;
     reviewedAt: string | null;
+    revisions: CourseCompletionMilestoneRevision[];
   };
 }
 
@@ -54,6 +60,7 @@ export function EnrollmentMilestones({
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Record<string, File[]>>({});
   const [evidenceUrls, setEvidenceUrls] = useState<Record<string, string[]>>({});
+  const focusedFeedbackMilestoneId = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -79,7 +86,19 @@ export function EnrollmentMilestones({
     };
   }, [load]);
 
+  useEffect(() => {
+    if (loading) return;
+    const targetMilestoneId = completionFeedback?.revisions[0]?.enrollmentMilestoneId;
+    if (!targetMilestoneId || focusedFeedbackMilestoneId.current === targetMilestoneId) return;
+    document.getElementById(`enrollment-milestone-${targetMilestoneId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    focusedFeedbackMilestoneId.current = targetMilestoneId;
+  }, [completionFeedback?.revisions, loading]);
+
   const progress = useMemo(() => requiredProgress(milestones), [milestones]);
+  const outstandingRequired = milestones.filter(
+    (milestone) => milestone.isRequired && milestone.status !== 'approved',
+  );
 
   const handleStart = async (milestone: EnrollmentMilestone) => {
     setBusyId(milestone.id);
@@ -238,10 +257,49 @@ export function EnrollmentMilestones({
               Reviewed {new Date(completionFeedback.reviewedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
             </p>
           )}
-          <p className="text-xs leading-5 text-ink-400">
-            This feedback is for final course completion and is not linked to a specific milestone. Any milestone returned
-            for revision has its own status and feedback below.
-          </p>
+          {completionFeedback.revisions.length > 0 ? (
+            <div className="text-xs leading-5 text-ink-300">
+              <p className="font-semibold">Your mentor explicitly linked this feedback to:</p>
+              <ul className="list-inside list-disc">
+                {completionFeedback.revisions.map((revision) => {
+                  const milestone = milestones.find((item) => item.id === revision.enrollmentMilestoneId);
+                  return (
+                    <li key={revision.id}>
+                      {milestone?.title ?? 'Course milestone'} · assigned{' '}
+                      {new Date(revision.assignedAt).toLocaleDateString('en-KE', { dateStyle: 'medium' })}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-xs leading-5 text-ink-400">
+              No specific milestone was associated with this decision. Review the requirements below, and ask your mentor
+              to clarify before changing an already approved milestone.
+            </p>
+          )}
+        </div>
+      )}
+
+      {outstandingRequired.length > 0 && (
+        <div className="rounded-xl border border-amber-900/70 bg-amber-950/20 p-4">
+          <p className="text-sm font-semibold text-amber-200">Required milestones still needing approval</p>
+          <ul className="mt-2 space-y-1 text-sm text-ink-300">
+            {outstandingRequired.map((milestone) => {
+              const nextAction = milestone.status === 'submitted'
+                ? 'awaiting mentor approval'
+                : milestone.status === 'changes_requested'
+                  ? 'revise and resubmit'
+                  : milestone.status === 'not_started'
+                    ? 'start, complete, and submit'
+                    : 'complete and submit';
+              return (
+                <li key={milestone.id}>
+                  {milestone.title} — {nextAction}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 
@@ -249,6 +307,9 @@ export function EnrollmentMilestones({
         {milestones.map((milestone) => {
           const status = milestoneStatus(milestone.status);
           const latestSubmission = milestone.submissions[milestone.submissions.length - 1];
+          const completionRevisions = completionFeedback?.revisions.filter(
+            (revision) => revision.enrollmentMilestoneId === milestone.id,
+          ) ?? [];
           const learnerCanSubmit = viewerRole === 'learner'
             && enrollment.status === 'active'
             && (milestone.status === 'in_progress' || milestone.status === 'changes_requested');
@@ -258,7 +319,12 @@ export function EnrollmentMilestones({
             && latestSubmission?.status === 'submitted';
 
           return (
-            <article key={milestone.id} className="space-y-3 rounded-xl border border-ink-200 p-4">
+            <article
+              key={milestone.id}
+              id={`enrollment-milestone-${milestone.id}`}
+              tabIndex={-1}
+              className={`scroll-mt-24 space-y-3 rounded-xl border p-4 ${completionRevisions.length > 0 ? 'border-rose-800 ring-1 ring-rose-900/50' : 'border-ink-200'}`}
+            >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -280,6 +346,18 @@ export function EnrollmentMilestones({
               <p className="text-sm text-ink-300">
                 <span className="font-semibold">Expected deliverable:</span> {milestone.expectedDeliverable}
               </p>
+              {completionRevisions.length > 0 && completionFeedback && (
+                <div className="rounded-lg border border-rose-900/70 bg-rose-950/25 p-3">
+                  <p className="text-xs font-semibold text-rose-200">Final completion feedback for this milestone</p>
+                  <p className="mt-1 whitespace-pre-line text-sm leading-6 text-ink-200">
+                    {completionFeedback.feedback}
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-ink-400">
+                    This milestone was explicitly returned for revision. Its previous submission and review history are
+                    preserved; submit a new attempt below after addressing the feedback.
+                  </p>
+                </div>
+              )}
               {milestone.status === 'changes_requested' && latestSubmission?.mentorFeedback && (
                 <div className="rounded-lg border border-amber-800 bg-amber-950/30 p-3">
                   <p className="text-xs font-semibold text-amber-200">Mentor feedback</p>
